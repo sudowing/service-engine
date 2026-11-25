@@ -76,6 +76,15 @@ category, request ids and log events are unchanged.
   | `Read*` with no matching record | `UNKNOWN` (2) | `NOT_FOUND` (5) |
   | database / server fault | `UNKNOWN` (2) | `INTERNAL` (13) |
 
+- **O16** Startup failures reject `ignite()` with an exported `StartupError`
+  (`code`: `UNSUPPORTED_CHARACTER_IN_DB`, `BAD_CONFIG_COMPLEX_RESOURCE` or
+  `BAD_GRPC_BIND`; `detail`) instead of calling `process.exit(1)`. The
+  fatal `startup_failed` log event is unchanged. An unguarded
+  `await ignite()` still ends the process with exit code 1 (unhandled
+  rejection), now with a stack trace on stderr; callers that catch can
+  handle the failure. `ignite()` now resolves once the gRPC port is bound,
+  so a bind failure rejects it instead of exiting the process afterwards.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

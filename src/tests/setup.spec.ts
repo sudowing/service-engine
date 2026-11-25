@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as grpc from "@grpc/grpc-js";
 import { expect } from "chai";
 import { knex, type Knex } from "knex";
 import "mocha";
@@ -11,8 +12,9 @@ import * as cnst from "../const";
 import * as index from "../index";
 import * as utils from "../utils";
 
-// startup failures log a fatal event and exit the process; process.exit is
-// stubbed to throw so the failure can be asserted
+// startup failures log a fatal event and reject ignite() with a StartupError.
+// 1.x called process.exit(1) instead (O16); the stub fails any test that
+// still reaches it.
 describe("setup", () => {
   let dir: string;
   let db: Knex;
@@ -35,16 +37,24 @@ describe("setup", () => {
       migrations: { tableName: "knex_migrations" },
     });
     await db.raw("create table users (id integer primary key, handle text)");
-    exit = sinon.stub(process, "exit").callsFake(((code: number) => {
-      throw new Error(`process.exit(${code})`);
-    }) as any);
+    exit = sinon.stub(process, "exit");
   });
 
   afterEach(async () => {
     exit.restore();
+    expect(exit.called, "process.exit must not be called").to.equal(false);
     await db.destroy();
     rmSync(dir, { recursive: true, force: true });
   });
+
+  const startupError = async (overrides = {}) => {
+    const error = await startup(overrides).then(
+      () => undefined,
+      (e) => e
+    );
+    expect(error).to.be.instanceOf(index.StartupError);
+    return error;
+  };
 
   it("re-exports the public helpers", () => {
     expect(index.permit).to.equal(utils.permit);
@@ -71,18 +81,22 @@ describe("setup", () => {
 
   it("refuses db names GraphQL cannot represent", async () => {
     await db.raw('create table "bad-name" (id integer primary key)');
-    const error = await startup().catch((e) => e);
-    expect(error.message).to.equal("process.exit(1)");
+    const error = await startupError();
+    expect(error.code).to.equal("UNSUPPORTED_CHARACTER_IN_DB");
+    expect(error.message).to.equal(cnst.UNSUPPORTED_CHARACTER_IN_DB);
+    expect(
+      error.detail.problemResources.map(({ resource_name }) => resource_name)
+    ).to.deep.equal(["bad-name"]);
   });
 
   it("refuses names made only of unsupported characters", async () => {
     await db.raw('create table "-" (id integer primary key)');
-    const error = await startup().catch((e) => e);
-    expect(error.message).to.equal("process.exit(1)");
+    const error = await startupError();
+    expect(error.code).to.equal("UNSUPPORTED_CHARACTER_IN_DB");
   });
 
   it("refuses complex resources that reference missing resources", async () => {
-    const error = await startup({
+    const error = await startupError({
       complexResources: [
         {
           topResourceName: "_users",
@@ -90,17 +104,34 @@ describe("setup", () => {
           calculatedFields: {},
         },
       ],
-    }).catch((e) => e);
-    expect(error.message).to.equal("process.exit(1)");
+    });
+    expect(error.code).to.equal("BAD_CONFIG_COMPLEX_RESOURCE");
+    expect(error.detail.complex_query).to.deep.equal({
+      topResourceName: "_users",
+      subResourceName: "_missing",
+    });
   });
 
-  it("exits when the gRPC port cannot be bound", async () => {
-    const exited = new Promise<number>((resolve) =>
-      exit.callsFake(((code: number) => resolve(code)) as any)
+  it("rejects when the gRPC port cannot be bound", async () => {
+    const error = await startupError({ grpcPort: 99999 });
+    expect(error.code).to.equal("BAD_GRPC_BIND");
+    expect(error.detail.port).to.equal(99999);
+  });
+
+  it("resolves once the gRPC port is bound", async () => {
+    const grpcPort = 45000 + Math.floor(Math.random() * 3000);
+    const { grpcService } = await startup({ grpcPort });
+    // no wait: the port is already accepting connections
+    const client = new grpc.Client(
+      `127.0.0.1:${grpcPort}`,
+      grpc.credentials.createInsecure()
     );
-    const { grpcService, logger } = await startup({ grpcPort: 99999 });
-    expect(await exited).to.equal(1);
-    expect(logger.fields.name).to.equal("setup-test");
+    await new Promise<void>((resolve, reject) =>
+      client.waitForReady(Date.now() + 1000, (err) =>
+        err ? reject(err) : resolve()
+      )
+    );
+    client.close();
     grpcService.forceShutdown();
   });
 

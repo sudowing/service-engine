@@ -23,6 +23,8 @@ import {
 } from "./interfaces";
 import { prepRequestForService } from "./middleware";
 import { prepare } from "./setup";
+
+export { StartupError } from "./setup";
 import {
   castBoolean,
   supportsReturnOnCreateAndUpdate,

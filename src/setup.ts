@@ -24,6 +24,24 @@ import { genDatabaseResourceValidators } from "./utils";
 
 const PROTO_PATH = join(__dirname, "service.proto");
 
+/**
+ * @description Raised when ignite() cannot start: a db name GraphQL cannot
+ * represent, a complexResources entry that references a missing resource,
+ * or a gRPC port that cannot be bound. 1.x logged a fatal event and called
+ * process.exit(1); the fatal event is still logged.
+ */
+export class StartupError extends Error {
+  constructor(
+    // UNSUPPORTED_CHARACTER_IN_DB | BAD_CONFIG_COMPLEX_RESOURCE | BAD_GRPC_BIND
+    public readonly code: string,
+    message: string,
+    public readonly detail: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "StartupError";
+  }
+}
+
 export const prepare = async ({
   db,
   st,
@@ -90,7 +108,11 @@ export const prepare = async ({
       },
       STARTUP_FAILED
     );
-    process.exit(1);
+    throw new StartupError(
+      "UNSUPPORTED_CHARACTER_IN_DB",
+      UNSUPPORTED_CHARACTER_IN_DB,
+      { problemResources, fieldsOfConcern: fields }
+    );
   }
 
   const { validators, dbResources } = await genDatabaseResourceValidators({
@@ -176,7 +198,11 @@ export const prepare = async ({
           },
           STARTUP_FAILED
         );
-        process.exit(1);
+        throw new StartupError(
+          "BAD_CONFIG_COMPLEX_RESOURCE",
+          BAD_CONFIG_COMPLEX_RESOURCE,
+          { complex_query: { topResourceName, subResourceName } }
+        );
       }
 
       const name = `${topResourceName}:${subResourceName}`;
@@ -255,11 +281,14 @@ export const prepare = async ({
   const protoService = grpc.loadPackageDefinition(packageDefinition).service;
   const grpcService = new grpc.Server();
   grpcService.addService(protoService[AppShortName].service, grpcMethods);
-  grpcService.bindAsync(
-    `0.0.0.0:${grpcPort}`,
-    grpc.ServerCredentials.createInsecure(),
-    (err, port) => {
-      if (err) {
+  // ignite() resolves once the port is bound (grpc-js >= 1.10 starts serving
+  // on bind; Server#start() is deprecated), and rejects if it cannot be
+  await new Promise<void>((resolve, reject) =>
+    grpcService.bindAsync(
+      `0.0.0.0:${grpcPort}`,
+      grpc.ServerCredentials.createInsecure(),
+      (err, port) => {
+        if (!err) return resolve();
         logger.fatal(
           {
             summary: "gRPC service not bound to port",
@@ -269,10 +298,14 @@ export const prepare = async ({
           },
           STARTUP_FAILED
         );
-        process.exit(1);
+        reject(
+          new StartupError("BAD_GRPC_BIND", BAD_GRPC_BIND, {
+            port: grpcPort,
+            error: err,
+          })
+        );
       }
-      // grpc-js >= 1.10 starts serving once bound; Server#start() is deprecated
-    }
+    )
   );
 
   return { appRouter, serviceRouter, AppModule, AppShortName, grpcService };
