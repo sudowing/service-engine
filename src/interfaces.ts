@@ -32,10 +32,7 @@ export interface IValidatorInspectorReport {
     createRequired: boolean;
     createDisabled: boolean;
     typecast:
-      | ITypeCastString
-      | ITypeCastNumber
-      | ITypeCastBoolean
-      | IDefaultTypeCast;
+      ITypeCastString | ITypeCastNumber | ITypeCastBoolean | IDefaultTypeCast;
     validate: any;
   };
 }
@@ -112,8 +109,7 @@ export interface IParamsToQueryWithSearch extends IParamsToQueryBase {
   searchQuery: any;
 }
 
-export interface IParamsToDeleteQueryWithSearch
-  extends IParamsToQueryWithSearch {
+export interface IParamsToDeleteQueryWithSearch extends IParamsToQueryWithSearch {
   hardDelete?: boolean;
 }
 

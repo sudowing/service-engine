@@ -77,7 +77,7 @@ export const prepare = async ({
   const problemResources = dbResourceRawRows.filter(
     flagNonSupportedSchemaChars
   );
-  if (!!problemResources.length) {
+  if (problemResources.length) {
     logger.fatal(
       {
         summary: "unsupported character breaking GraphqL Schema",

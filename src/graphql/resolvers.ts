@@ -27,8 +27,9 @@ export const makeServiceResolver =
     const input = { ...defaultInput, ...args };
     const { payload, context, options, keys, subquery } = input;
 
-    // tslint:disable-next-line: prefer-const
-    let { props, fields } = extractSelectedFields(info);
+    const selected = extractSelectedFields(info);
+    const { props } = selected;
+    let { fields } = selected;
     const callDatabase = props.includes("data");
 
     if (!supportsReturn && ["create", "update"].includes(operation)) {
@@ -45,8 +46,8 @@ export const makeServiceResolver =
         operation === "update"
           ? { ...payload, ...keys }
           : operation === "search"
-          ? gqlParsePayload(payload)
-          : payload,
+            ? gqlParsePayload(payload)
+            : payload,
       context,
       requestId: reqId,
       apiType,
@@ -88,7 +89,7 @@ export const makeServiceResolver =
         const singleRecord = ["read", "update"].includes(operation); // used to id if response needs to pluck first item in array
 
         delete serviceResponse.result.sql;
-        const debug = {
+        const debug: any = {
           now: Date.now(),
           reqId,
           input: {
@@ -100,7 +101,6 @@ export const makeServiceResolver =
         };
 
         if (subquery) {
-          // @ts-ignore
           debug.input.subPayload = subPayload;
         }
 
@@ -155,7 +155,7 @@ export const makeServiceResolver =
 
         // if single record searched and not returned -- 404
         // if ([null, undefined].includes(output)) {
-      } catch (err) {
+      } catch {
         // log error && // not a user input error
         throw new UserInputError("cnst.INTERNAL_SERVER_ERROR", {
           detail: serviceResponse,

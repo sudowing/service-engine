@@ -1,10 +1,10 @@
-import * as cors from "@koa/cors";
+import cors from "@koa/cors";
 import { ApolloServer } from "apollo-server-koa";
 import { createLogger } from "bunyan";
-import * as knexPostgis from "knex-postgis";
-import * as Koa from "koa";
-import * as bodyParser from "koa-bodyparser";
-import * as compress from "koa-compress";
+import knexPostgis from "knex-postgis";
+import Koa from "koa";
+import bodyParser from "koa-bodyparser";
+import compress from "koa-compress";
 import * as HTTP_STATUS from "http-status";
 
 import {

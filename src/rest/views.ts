@@ -178,10 +178,10 @@ export const serviceView =
           ? records[0]
           : { count: records } // unique resources that are not arrays are only delete
         : method !== "POST"
-        ? records
-        : Array.isArray(payload.payload)
-        ? records
-        : records[0];
+          ? records
+          : Array.isArray(payload.payload)
+            ? records
+            : records[0];
     } else {
       // 'debug' only
       output = {

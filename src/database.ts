@@ -7,7 +7,10 @@ import { metersToDecimalDegrees } from "./utils";
 /* tslint:disable */
 
 // sqlite doesnt have schemas and as such this will break the knex querybuilder
-export const sqlSchemaResource = ({ resource_schema, resource_name }): string =>
+export const sqlSchemaResource = ({
+  resource_schema,
+  resource_name,
+}): string =>
   resource_schema === ""
     ? resource_name
     : `${resource_schema}.${resource_name}`;
@@ -28,7 +31,7 @@ export const toSearchQuery = ({
   const alais_declaration =
     db.client.config.client == "oracledb" ? " " : " as ";
 
-  const main: any = !!subquery
+  const main: any = subquery
     ? db.raw(`(${subquery.toString()})${alais_declaration}${prefix}main`)
     : sqlSchemaResource(schemaResource);
 
@@ -200,22 +203,18 @@ export const toDeleteQuery =
       .where(pk)
       .update({ active: false });
 
-    const softDelete = new Promise(async (resolve, reject) => {
-      try {
-        const [{ count }]: any = await sqlcount;
+    const softDelete = (async () => {
+      const [{ count }]: any = await sqlcount;
 
-        const n = Number(count);
+      const n = Number(count);
 
-        if (n !== 0) {
-          // no need to do the delete if no matching records exist. Call it a day
-          await sqlUpdate;
-        }
-
-        resolve(n);
-      } catch (err) {
-        reject(err);
+      if (n !== 0) {
+        // no need to do the delete if no matching records exist. Call it a day
+        await sqlUpdate;
       }
-    });
+
+      return n;
+    })();
     softDelete.toString = () => sqlUpdate.toString();
     return softDelete;
   };
@@ -231,7 +230,7 @@ export const aggregationFnBuilder =
           : item
       );
 
-    // @ts-ignore // replace field name with calculation def before executing
+    // @ts-expect-error -- private property: replace field name with calculation def before executing
     knex_query._statements = knex_query._statements.map(
       ({ grouping, value }) => ({
         grouping,
@@ -248,7 +247,7 @@ export const genCountQuery = (
   // explictely remove sql limit
   // https://github.com/knex/knex/blob/e37aeaa31c8ef9c1b07d2e4d3ec6607e557d800d/lib/query/compiler.js#L522
   // https://github.com/knex/knex/blob/master/lib/query/builder.js#L872
-  // @ts-ignore -- accessing private property
+  // @ts-expect-error -- accessing private property
   knex_query._single.limit = undefined;
 
   const count_alias =

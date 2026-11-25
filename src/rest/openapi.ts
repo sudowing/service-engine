@@ -211,13 +211,14 @@ export const genDatabaseResourceOpenApiDocs = async ({
 
   const dbDataTypetoOA3DataType = (dbDataType) => {
     switch (dbDataType) {
-      case "integer":
+      case "integer": {
         // ignore numeric and double precision here as they are now strings due to arbitrary precision
         // case "numeric":
         // case "double precision":
         const type = dbDataType === "integer" ? "integer" : "number";
         const format = dbDataType === "double precision" ? "double" : undefined;
         return { type, format };
+      }
       default:
         return { type: dbDataType };
     }
@@ -499,7 +500,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
         },
       };
 
-      if (!!debugMode) {
+      if (debugMode) {
         for (const [url, operations] of Object.entries({ ...record })) {
           const pathChunks = url.split("/");
 

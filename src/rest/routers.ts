@@ -1,4 +1,4 @@
-import * as Router from "@koa/router";
+import Router from "@koa/router";
 
 import * as cnst from "../const";
 import { gqlModule } from "../graphql";

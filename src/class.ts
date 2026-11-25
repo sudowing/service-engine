@@ -248,7 +248,7 @@ export class Resource implements ts.IClassResource {
     { subqueryContext, ...subqueryOptions }: ts.ISubqueryOptions = {}
   ) {
     const { requestId } = input;
-    const operation = !!subqueryContext ? cnst.SUBQUERY : cnst.SEARCH;
+    const operation = subqueryContext ? cnst.SUBQUERY : cnst.SEARCH;
 
     this.logger.debug(
       {

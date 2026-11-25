@@ -184,7 +184,7 @@ export const joiBase = (type: string) => {
     // 8.20. pg_lsn Type":
     case "pg_lsn":
       return Joi.string();
-    default:
+    default: {
       const match = type.match(cnst.REGEX_CHAR);
       if (match) {
         return Joi.string().max(Number(match.groups.len));
@@ -196,6 +196,7 @@ export const joiBase = (type: string) => {
       }
 
       return Joi.string(); // string to support custom data types in the db & ignored char/text fields
+    }
   }
 };
 

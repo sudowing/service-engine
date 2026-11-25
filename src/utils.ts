@@ -290,8 +290,8 @@ export const generateSearchQueryError = ({
   error
     ? errorMessageInvalidValue(field, error)
     : !type
-    ? `'${field}' is not a supported property on this resource`
-    : `'${operation}' operation not supported`;
+      ? `'${field}' is not a supported property on this resource`
+      : `'${operation}' operation not supported`;
 
 /**
  * @description Fn that generates verbose error message string when specific number of args not used with a given operation. Only a few operations have specific arg lengths.
@@ -1034,7 +1034,7 @@ export const stringValues = (sep: string) => (obj: object) =>
  * @param {*} el
  * @param {*} i
  */
-export const appendIndex = (el, i) => `${el} = ${++i}`;
+export const appendIndex = (el, i) => `${el} = ${i + 1}`;
 /**
  * @description appends semicolon to given string
  * @param {*} el
@@ -1204,8 +1204,8 @@ export const parseGraphQLInput = (field, op, value) => {
       _op === "polygon"
         ? [value]
         : _op === "radius"
-        ? [value.long, value.lat, value.meters]
-        : [value.xMin, value.yMin, value.xMax, value.yMax];
+          ? [value.long, value.lat, value.meters]
+          : [value.xMin, value.yMin, value.xMax, value.yMax];
     return [`${_field}.geo_${_op}`, _value];
   } else if (["not_range", "range"].includes(op)) {
     return [`${field}.${op}`, [value.min, value.max]];

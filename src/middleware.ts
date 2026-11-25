@@ -8,7 +8,7 @@ import * as Joi from "joi";
  */
 export const prepRequestForService =
   (logger) =>
-  async (ctx: Joi.Context, next: () => Promise<{}>): Promise<void> => {
+  async (ctx: Joi.Context, next: () => Promise<unknown>): Promise<void> => {
     // assign request uuid & set in state for logs and response header
     const reqId = uuidv4();
     ctx.response.set(HEADER_REQUEST_ID, reqId);

@@ -397,7 +397,7 @@ export const gqlSchema = async ({
         }
     `;
 
-  let typeDefs = null;
+  let typeDefs;
   try {
     typeDefs = gql(
       mutation.length

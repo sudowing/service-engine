@@ -20,7 +20,7 @@ import {
 import { encodeStruct } from "../utils";
 
 const nonReturningResponse = (val: any) =>
-  !!val ? NON_RETURNING_SUCCESS_RESPONSE : NON_RETURNING_FAILURE_RESPONSE;
+  val ? NON_RETURNING_SUCCESS_RESPONSE : NON_RETURNING_FAILURE_RESPONSE;
 
 const apiType = "GRPC";
 
@@ -66,8 +66,8 @@ export const grpcMethodGenerator =
         operation === "update"
           ? { ...payload, ...keys }
           : operation === "search"
-          ? gqlParsePayload(payload)
-          : payload,
+            ? gqlParsePayload(payload)
+            : payload,
       context,
       requestId: reqId,
       apiType,

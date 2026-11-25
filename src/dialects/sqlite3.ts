@@ -39,7 +39,7 @@ export const joiBase = (type: string) => {
     case "date":
     case "datetime":
       return Joi.number();
-    default:
+    default: {
       const match = type.match(cnst.REGEX_CHAR);
       if (match) {
         return Joi.string().max(Number(match.groups.len));
@@ -49,6 +49,7 @@ export const joiBase = (type: string) => {
       }
 
       return Joi.string();
+    }
   }
 };
 
