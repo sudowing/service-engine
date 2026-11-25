@@ -364,53 +364,41 @@ Postgres does and it's the recommended engine for new projects implemented this 
 
 Resources provisioned in this application are based upon the tables, views and materialized views -- and the fields and respective data types they contain -- reported on a **`dbSurveyQuery`**.
 
-While this application currently supports three popular database engines -- the **`dbSurveyQuery`** and various Data Type mappings are based upon recent full versions of the engine.
+While this application currently supports six database engines -- the **`dbSurveyQuery`** and various Data Type mappings are based upon recent full versions of the engine.
 
-What this means practically is that the application may work on lower versions, the DB data types supported in the application may differ between versions. It's also possible (although not expected) that the **`dbSurveyQuery`** itself would not work for all versions. Anyone noticing an issue is encoraged to open an [issue]() and roll up their sleeves to take the first swing at proposing a resolution.
+What this means practically is that the application may work on lower versions, the DB data types supported in the application may differ between versions. It's also possible (although not expected) that the **`dbSurveyQuery`** itself would not work for all versions. Anyone noticing an issue is encoraged to open an [issue](https://github.com/sudowing/service-engine/issues) and roll up their sleeves to take the first swing at proposing a resolution.
 
-In time -- its possible that version specific DB Engine support will be provided. But for now the DB Engines supported (including the version used for map development) are outlined below.
+In time -- its possible that version specific DB Engine support will be provided. But for now the DB Engines supported (including the version used for map development) are outlined below. Each dialect lives in a single file under [`src/dialects/`](./src/dialects/); the integration suite runs against every one of them (see [Testing every dialect](#testing-every-dialect)).
 
 ### <a id="application-considerations_postgre-sql-version-12"></a>PostgreSQL (Version 12)
-- [DB Survey Query](./src/dialects/mysql.ts#L239)
-- [Data Types](https://www.postgresql.org/docs/12/datatype.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/mysql.ts#L7)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/mysql.ts#L84)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/mysql.ts#L161)
+- [DB Survey Query, Data Type maps](./src/dialects/postgres.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://www.postgresql.org/docs/current/datatype.html)
+- Verified with: PostgreSQL 17.5 with PostGIS 3.5
 
 ### <a id="application-considerations_my-sql-version-8"></a>MySQL (Version 8)
-- [DB Survey Query](./src/dialects/postgres.ts#L469)
-- [Data Types](https://dev.mysql.com/doc/refman/8.0/en/data-types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/postgres.ts#L41)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/postgres.ts#L191)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/postgres.ts#L330)
+- [DB Survey Query, Data Type maps](./src/dialects/mysql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://dev.mysql.com/doc/refman/8.4/en/data-types.html)
+- Verified with: MySQL 8.4 (`mysql2` client)
 
 ### <a id="application-considerations_sq-lite-version-3"></a>SQLite (Version 3)
-- [DB Survey Query](./src/dialects/sqlite3.ts#L154)
+- [DB Survey Query, Data Type maps](./src/dialects/sqlite3.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://www.sqlite.org/datatype3.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/sqlite3.ts#L7)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/sqlite3.ts#L55)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/sqlite3.ts#L104)
+- Verified with: SQLite 3.52 (`sqlite3` 6)
 
 ### <a id="application-considerations_mssql"></a>MSSQL [SQL-Server]
-- [DB Survey Query](./src/dialects/mssql.ts#L180)
-- [Data Types](https://docs.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql?view=sql-server-ver15)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/mssql.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/mssql.ts#L64)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/mssql.ts#L122)
+- [DB Survey Query, Data Type maps](./src/dialects/mssql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql)
+- Verified with: SQL Server 2022 (`tedious` client)
 
 ### <a id="application-considerations_redshift"></a>RedShift
-- [DB Survey Query](./src/dialects/redshift.ts#L127)
+- [DB Survey Query, Data Type maps](./src/dialects/redshift.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://docs.aws.amazon.com/redshift/latest/dg/c_Supported_data_types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/redshift.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/redshift.ts#L46)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/redshift.ts#L86)
+- Verified with: the dialect's survey query and type maps against PostgreSQL 17.5 (no local Redshift exists)
 
 ### <a id="application-considerations_oracle"></a>Oracle
-- [DB Survey Query](./src/dialects/oracle.ts#L127)
-- [Data Types](https://docs.aws.amazon.com/oracle/latest/dg/c_Supported_data_types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/oracle.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/oracle.ts#L16)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/oracle.ts#L26)
+- [DB Survey Query, Data Type maps](./src/dialects/oracle.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlqr/Data-Types.html)
+- Verified with: Oracle Database Free 23 (`oracledb` thin mode)
 - Note: Not all Oracle DB types are supported by the `oracledb` npm drivers (example: BFILE). This is an issue until knex extends `fetchAsString` to support these types. In the meantime, the app will run, but you should simply omit these fields from a response using the `|fields` context.
 
 # <a id="application-configurations"></a>Application Configurations
