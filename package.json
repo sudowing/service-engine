@@ -15,7 +15,8 @@
     "bake": "npm run lint:fix && npm run typecheck && npm run test && npm run build",
     "typecheck": "tsc --noEmit",
     "lint:eslint": "eslint src",
-    "lint:eslint:fix": "eslint src --fix"
+    "lint:eslint:fix": "eslint src --fix",
+    "prepack": "npm run build"
   },
   "repository": {
     "type": "git",
@@ -74,11 +75,6 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
   },
-  "bundleDependencies": [
-    "knex",
-    "knex-postgis",
-    "pg"
-  ],
   "engines": {
     "node": ">=24"
   }
