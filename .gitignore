@@ -28,3 +28,6 @@ lib
 .DS_Store
 
 *.tsbuildinfo
+
+# written at runtime by ignite() (next to setup.js)
+service.proto

@@ -1,13 +1,241 @@
-// import * as sinon from "chai";
 import { expect } from "chai";
+import { knex } from "knex";
+import knexPostgis from "knex-postgis";
 import "mocha";
 
 import * as database from "../database";
 
+// SQL is compiled only (no connection); expected strings match the output of
+// the knex 0.20 based 1.x releases byte for byte.
+
+const schemaResource = { resource_schema: "public", resource_name: "places" };
+const geoFields = {
+  geom: { srid: 4326, type: "POLYGON" },
+  pt: { srid: 4326, type: "POINT" },
+};
+const components: any[] = [
+  { field: "name", operation: "equal", value: "x" },
+  { field: "n", operation: "gt", value: 1 },
+  { field: "n", operation: "gte", value: 1 },
+  { field: "n", operation: "lt", value: 9 },
+  { field: "n", operation: "lte", value: 9 },
+  { field: "name", operation: "like", value: "a%" },
+  { field: "name", operation: "not", value: "b" },
+  { field: "n", operation: "range", value: [1, 5] },
+  { field: "n", operation: "not_range", value: [6, 7] },
+  { field: "n", operation: "in", value: [1, 2] },
+  { field: "n", operation: "not_in", value: [3] },
+  { field: "d", operation: "null" },
+  { field: "e", operation: "not_null" },
+];
+const context = (overrides = {}) => ({
+  fields: ["name", "n"],
+  orderBy: [{ column: "n", order: "desc" }],
+  limit: 10,
+  page: 3,
+  ...overrides,
+});
+
+const setup = (client: string) => {
+  const db = knex({ client, useNullAsDefault: true });
+  return {
+    db,
+    base: {
+      db,
+      st: knexPostgis(db),
+      resource: "public_places",
+      schemaResource,
+      geoFields,
+      supportsReturn: false,
+    },
+  };
+};
+
 describe("database", () => {
-  describe("simply get them represented on the coverage report", () => {
-    it("exists", () => {
-      expect(typeof database).to.equal("object");
+  describe("sqlSchemaResource", () => {
+    it("omits empty schemas (sqlite)", () => {
+      expect(database.sqlSchemaResource(schemaResource)).to.equal(
+        "public.places"
+      );
+      expect(
+        database.sqlSchemaResource({
+          resource_schema: "",
+          resource_name: "places",
+        })
+      ).to.equal("places");
+    });
+  });
+
+  describe("toSearchQuery (postgres)", () => {
+    const { base } = setup("pg");
+
+    it("compiles every search operation with ordering & paging", () => {
+      const sql = database.toSearchQuery({
+        ...base,
+        components,
+        context: context(),
+        subqueryOptions: {},
+      } as any);
+      expect(sql.toString()).to.equal(
+        `select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1 and "n" < 9 and "n" <= 9 and "name" like 'a%' and "name" <> 'b' and "n" between 1 and 5 and "n" not between 6 and 7 and ("n") in (1, 2) and ("n") not in (3) and "d" is null and "e" is not null) order by "n" desc limit 10 offset 20`
+      );
+    });
+
+    it("compiles PostGIS bbox, radius and polygon queries with the column srid", () => {
+      const sql = database.toSearchQuery({
+        ...base,
+        components: [
+          {
+            field: "geom",
+            operation: "geo_bbox",
+            value: ["-1", "-2", "3", "4"],
+          },
+          { field: "pt", operation: "geo_radius", value: [-77.1, 38.9, 1000] },
+          {
+            field: "geom",
+            operation: "geo_polygon",
+            value: "POLYGON((0 0,1 1,1 0,0 0))",
+          },
+        ],
+        context: context(),
+        subqueryOptions: {},
+      } as any);
+      expect(sql.toString()).to.equal(
+        `select "name", "n" from "public"."places" where (ST_intersects("geom", ST_MakeEnvelope(-1, -2, 3, 4, 4326)) and ST_DWithin("pt", ST_SetSRID(ST_MakePoint(-77.1, 38.9), 4326), 0.0008983111749910168) and ST_intersects("geom", ST_geomFromText('POLYGON((0 0,1 1,1 0,0 0))', 4326))) order by "n" desc limit 10 offset 20`
+      );
+    });
+
+    it("supports distinct and omits limit when there is none (subqueries)", () => {
+      const distinct = database.toSearchQuery({
+        ...base,
+        components: [],
+        context: context({
+          distinct: true,
+          orderBy: undefined,
+          page: undefined,
+        }),
+        subqueryOptions: {},
+      } as any);
+      expect(distinct.toString()).to.equal(
+        `select distinct "name", "n" from "public"."places" limit 10`
+      );
+
+      const sub = database.toSearchQuery({
+        ...base,
+        components: components.slice(0, 1),
+        context: { fields: ["name"] },
+        subqueryOptions: {},
+      } as any);
+      expect(sub.toString()).to.equal(
+        `select "name" from "public"."places" where ("name" = 'x')`
+      );
+    });
+  });
+
+  describe("complex resources & counts", () => {
+    for (const [client, expected] of [
+      [
+        "pg",
+        `select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) as top_main group by "name") as top_complex where ("n" >= 2) order by "n" desc limit 10 offset 20`,
+      ],
+      [
+        // oracle does not accept `as` for subquery aliases
+        "oracledb",
+        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) top_main group by "name") top_complex where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
+      ],
+    ]) {
+      it(`wraps the subquery and applies calculated fields (${client})`, () => {
+        const { db, base } = setup(client);
+        const subquery = database.toSearchQuery({
+          ...base,
+          components: components.slice(0, 2),
+          context: { fields: ["name", "n"] },
+          subqueryOptions: {},
+        } as any);
+        const aggregationFn = database.aggregationFnBuilder(db)(
+          { n: "count(id)" },
+          ["name"]
+        );
+        const sql = database.toSearchQuery({
+          ...base,
+          components: [{ field: "n", operation: "gte", value: 2 }],
+          context: context(),
+          subqueryOptions: { subquery, aggregationFn },
+        } as any);
+        expect(sql.toString()).to.equal(expected);
+      });
+    }
+
+    it("genCountQuery drops the limit and wraps the query", () => {
+      const { db, base } = setup("pg");
+      const search = database.toSearchQuery({
+        ...base,
+        components: components.slice(0, 3),
+        context: context({ page: 1 }),
+        subqueryOptions: {},
+      } as any);
+      expect(database.genCountQuery(db, search).toString()).to.equal(
+        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1) order by "n" desc) as count_query`
+      );
+    });
+  });
+
+  describe("create / read / update / delete", () => {
+    it("returns fields on insert/update only when the dialect supports it", () => {
+      const { base } = setup("pg");
+      const create = database.toCreateQuery({
+        ...base,
+        query: [{ name: "a", n: 1 }],
+        context: { fields: ["name", "n"] },
+        supportsReturn: true,
+      } as any);
+      expect(create.toString()).to.equal(
+        `insert into "public"."places" ("n", "name") values (1, 'a') returning "name", "n"`
+      );
+      const update = database.toUpdateQuery(["id"])({
+        ...base,
+        query: { id: 1, name: "z" },
+        context: { fields: ["id", "name"] },
+        supportsReturn: false,
+      } as any);
+      expect(update.toString()).to.equal(
+        `update "public"."places" set "name" = 'z' where "id" = 1`
+      );
+    });
+
+    it("reads by key", () => {
+      const { base } = setup("mssql");
+      expect(
+        database
+          .toReadQuery({
+            ...base,
+            query: { id: 1 },
+            context: { fields: ["name"] },
+          } as any)
+          .toString()
+      ).to.equal("select [name] from [public].[places] where [id] = 1");
+    });
+
+    it("hard deletes by key, or soft deletes active records", () => {
+      const { base } = setup("pg");
+      const hard = database.toDeleteQuery(["id"])({
+        ...base,
+        query: { id: 1, name: "ignored" },
+        hardDelete: true,
+      } as any);
+      expect(hard.toString()).to.equal(
+        `delete from "public"."places" where "id" = 1`
+      );
+
+      const soft: any = database.toDeleteQuery(["id"])({
+        ...base,
+        query: { id: 1 },
+        hardDelete: false,
+      } as any);
+      soft.catch(() => undefined); // no connection: the count query rejects
+      expect(soft.toString()).to.equal(
+        `update "public"."places" set "active" = false where "id" = 1 and "active" = true`
+      );
     });
   });
 });
