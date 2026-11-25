@@ -1,13 +1,303 @@
-// import * as sinon from "chai";
 import { expect } from "chai";
+import Joi from "joi";
+import { knex, type Knex } from "knex";
+import knexPostgis from "knex-postgis";
 import "mocha";
+import sinon from "sinon";
 
-import * as clss from "../class";
+import { Resource, genericResourceCall, transformGeoRecords } from "../class";
+import * as cnst from "../const";
 
-describe("clss", () => {
-  describe("simply get them represented on the coverage report", () => {
-    it("exists", () => {
-      expect(typeof clss).to.equal("object");
+const validator = Joi.object({
+  id: Joi.number().integer().invalid(cnst.SYMBOL_UNIQUE_KEY_COMPONENT),
+  handle: Joi.string(),
+  score: Joi.number(),
+  geom: Joi.string().invalid(...cnst.SYMBOLS_GEO_POINT),
+});
+
+const fakeLogger = () =>
+  ({
+    debug: sinon.fake(),
+    info: sinon.fake(),
+    error: sinon.fake(),
+  }) as any;
+
+const makeResource = (db: Knex, overrides: Record<string, any> = {}) =>
+  new Resource({
+    db,
+    st: knexPostgis(db),
+    logger: fakeLogger(),
+    name: "_users",
+    validator,
+    schemaResource: { resource_schema: "", resource_name: "users" },
+    supportsReturn: false,
+    pageLimit: 5,
+    ...overrides,
+  });
+
+const input = (
+  payload: any,
+  context?: any,
+  extra: Record<string, any> = {}
+) => ({
+  payload,
+  context,
+  requestId: "req-1",
+  apiType: "REST",
+  ...extra,
+});
+
+describe("class", () => {
+  let db: Knex;
+
+  before(async () => {
+    db = knex({
+      client: "sqlite3",
+      connection: { filename: ":memory:" },
+      useNullAsDefault: true,
+      pool: { min: 1, max: 1 },
+    });
+    await db.schema.createTable("users", (t) => {
+      t.integer("id").primary();
+      t.string("handle");
+      t.float("score");
+      t.string("geom");
+    });
+  });
+
+  after(() => db.destroy());
+
+  beforeEach(async () => {
+    await db("users").del();
+    await db("users").insert([
+      { id: 1, handle: "alpha", score: 1.5 },
+      { id: 2, handle: "bravo", score: 2.5 },
+      { id: 3, handle: "charlie", score: 3.5 },
+    ]);
+  });
+
+  describe("Resource construction", () => {
+    it("exposes the full public surface", () => {
+      const resource = makeResource(db);
+      for (const key of ["create", "read", "update", "delete", "search"]) {
+        expect(resource.schema).to.have.property(key);
+        expect(resource.report).to.have.property(key);
+      }
+      for (const key of ["create", "read", "update", "delete"]) {
+        expect(resource.generics[key]).to.be.a("function");
+      }
+      expect(resource.meta.uniqueKeyComponents).to.deep.equal(["id"]);
+      expect(resource.hasSubquery).to.equal(false);
+      expect(resource.queryBase()).to.include({ resource: "_users" });
+      expect(resource.report.search.geom.geoqueryType).to.equal(cnst.POINT);
+    });
+
+    it("flags complex resources and omits redacted fields from reports", () => {
+      const resource = makeResource(db, {
+        subResourceName: "_posts",
+        redactedFields: ["score"],
+      });
+      expect(resource.hasSubquery).to.equal(true);
+      expect(resource.subResourceName).to.equal("_posts");
+      expect(resource.report.search).to.not.have.property("score");
+    });
+  });
+
+  describe("create / read / update / delete", () => {
+    it("create validates one or many records and builds the insert", async () => {
+      const resource = makeResource(db);
+      const one = await resource.create(input({ id: 9, handle: "x" }));
+      expect(one.result.sql.toString()).to.equal(
+        "insert into `users` (`handle`, `id`) values ('x', 9)"
+      );
+      const many = await resource.create(
+        input([
+          { id: 10, handle: "y" },
+          { id: 11, handle: "z" },
+        ])
+      );
+      await many.result.sql;
+      expect(await db("users").count("* as n")).to.deep.equal([{ n: 5 }]);
+    });
+
+    it("create rejects invalid payloads and logs a validation error", async () => {
+      const resource = makeResource(db);
+      const response = await resource.create(input({ id: "nope" }));
+      expect(response.errorType).to.equal(cnst.VALIDATION_ERROR);
+      expect((response.error as any).details[0].path).to.deep.equal(["id"]);
+      const [detail, message] = (resource.logger.error as any).lastCall.args;
+      expect(message).to.equal(cnst.VALIDATION_ERROR);
+      expect(detail).to.include({
+        requestId: "req-1",
+        resource: "_users",
+        operation: "create",
+      });
+    });
+
+    it("read requires every key and honours |fields", async () => {
+      const resource = makeResource(db);
+      const missing = await resource.read(input({}));
+      expect(missing.errorType).to.equal(cnst.VALIDATION_ERROR);
+
+      const response = await resource.read(
+        input({ id: 2 }, { fields: "handle" })
+      );
+      expect(await response.result.sql).to.deep.equal([{ handle: "bravo" }]);
+    });
+
+    it("rejects unknown context fields before validating", async () => {
+      const resource = makeResource(db);
+      const response = await resource.read(
+        input({ id: 2 }, { fields: "nope" })
+      );
+      expect(response.errorType).to.equal(cnst.CONTEXT_ERRORS);
+      expect((resource.logger.error as any).lastCall.args[1]).to.equal(
+        cnst.CONTEXT_ERRORS
+      );
+    });
+
+    it("update only matches on keys", async () => {
+      const resource = makeResource(db);
+      const response = await resource.update(input({ id: 1, handle: "new" }));
+      expect(response.result.sql.toString()).to.equal(
+        "update `users` set `handle` = 'new' where `id` = 1"
+      );
+      await response.result.sql;
+      expect(await db("users").where({ id: 1 }).first()).to.include({
+        handle: "new",
+      });
+    });
+
+    it("delete hard deletes when requested", async () => {
+      const resource = makeResource(db);
+      const response = await resource.delete(
+        input({ id: 3 }, undefined, { hardDelete: true })
+      );
+      expect(await response.result.sql).to.equal(1);
+    });
+
+    it("logs the call and the generated sql", async () => {
+      const resource = makeResource(db);
+      await resource.read(input({ id: 1 }));
+      expect((resource.logger.debug as any).lastCall.args[1]).to.equal(
+        cnst.RESOURCE_CALL
+      );
+      const [detail, message] = (resource.logger.info as any).lastCall.args;
+      expect(message).to.equal(cnst.RESOURCE_RESPONSE);
+      expect(detail.sql).to.contain("from `users` where `id` = 1");
+    });
+
+    it("genericResourceCall can be used directly", async () => {
+      const resource = makeResource(db);
+      const call = genericResourceCall(
+        "read",
+        resource.schema.read,
+        ["id"],
+        ({ db: _db, query }) => _db("users").select("id").where(query),
+        resource
+      );
+      const response = await call(input({ id: 2 }));
+      expect(await response.result.sql).to.deep.equal([{ id: 2 }]);
+    });
+  });
+
+  describe("search", () => {
+    it("defaults fields and clamps the limit to pageLimit", async () => {
+      const resource = makeResource(db);
+      const response = await resource.search(input({}, { limit: "5000" }));
+      expect(response.result.context.limit).to.equal(5);
+      expect(response.result.context.fields).to.have.members([
+        "id",
+        "handle",
+        "score",
+        "geom",
+      ]);
+    });
+
+    it("applies operations, ordering and paging", async () => {
+      const resource = makeResource(db);
+      const response = await resource.search(
+        input(
+          { "score.gte": "2", "handle.like": "%a%" },
+          { fields: "id", orderBy: "id:desc", limit: "1", page: "2" }
+        )
+      );
+      expect(response.result.sql.toString()).to.equal(
+        "select `id` from `users` where (`score` >= 2 and `handle` like '%a%') order by `id` desc limit 1 offset 1"
+      );
+      expect(await response.result.sql).to.deep.equal([{ id: 2 }]);
+    });
+
+    it("normalizes array values from GraphQL & gRPC without mutating input", async () => {
+      const resource = makeResource(db);
+      const request = input({ "id.in": [1, 3] }, undefined, {
+        apiType: "GRAPHQL",
+      });
+      const response = await resource.search(request);
+      expect(await response.result.sql).to.have.length(2);
+      expect(request.payload).to.deep.equal({ "id.in": [1, 3] });
+    });
+
+    it("returns context_errors (logged as validation_error) for bad values", async () => {
+      const resource = makeResource(db);
+      const response = await resource.search(input({ id: "abc" }));
+      expect(response.errorType).to.equal(cnst.CONTEXT_ERRORS);
+      const [detail, message] = (resource.logger.error as any).lastCall.args;
+      expect(message).to.equal(cnst.VALIDATION_ERROR);
+      expect(detail.operation).to.equal(cnst.SEARCH);
+    });
+
+    it("strips outer-query context when used as a subquery", async () => {
+      const resource = makeResource(db);
+      const response = await resource.search(
+        input({ handle: "alpha" }, { orderBy: "id", limit: "1" }),
+        { subqueryContext: true }
+      );
+      expect(response.result.sql.toString()).to.equal(
+        "select `id`, `handle`, `score`, `geom` from `users` where (`handle` = 'alpha')"
+      );
+      expect((resource.logger.info as any).lastCall.args[0].operation).to.equal(
+        cnst.SUBQUERY
+      );
+    });
+
+    it("runs middleware over the normalized payload", async () => {
+      const middlewareFn = sinon.fake((payload: any) => ({
+        ...payload,
+        "score.lt": "3",
+      }));
+      const resource = makeResource(db, { middlewareFn });
+      const response = await resource.search(input({ "id.in": "1,2,3" }));
+      expect(middlewareFn.firstCall.args[0]).to.deep.equal({
+        "id.in": "1,2,3",
+      });
+      expect(await response.result.sql).to.have.length(2);
+    });
+  });
+
+  describe("transformRecords", () => {
+    const point = "0101000000000000000000F03F0000000000000040"; // POINT(1 2)
+
+    it("passes records through for non-postgres dialects", () => {
+      const resource = makeResource(db);
+      const records = [{ id: 1, geom: point }];
+      expect(resource.transformRecords(records)).to.deep.equal(records);
+    });
+
+    it("converts PostGIS WKB to GeoJSON for postgres", () => {
+      const pg = knex({ client: "pg" });
+      const resource = makeResource(pg);
+      expect(resource.transformRecords([{ id: 1, geom: point }])).to.deep.equal(
+        [{ id: 1, geom: { type: "Point", coordinates: [1, 2] } }]
+      );
+      expect(resource.transformRecords([{ id: 1, geom: null }])).to.deep.equal([
+        { id: 1, geom: null },
+      ]);
+    });
+
+    it("leaves non-array results (delete counts) untouched", () => {
+      expect(transformGeoRecords({} as any, 3)).to.equal(3);
+      expect(transformGeoRecords({} as any, [])).to.deep.equal([]);
     });
   });
 });
