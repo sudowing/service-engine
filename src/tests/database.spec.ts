@@ -101,7 +101,30 @@ describe("database", () => {
         subqueryOptions: {},
       } as any);
       expect(sql.toString()).to.equal(
-        `select "name", "n" from "public"."places" where (ST_intersects("geom", ST_MakeEnvelope(-1, -2, 3, 4, 4326)) and ST_DWithin("pt", ST_SetSRID(ST_MakePoint(-77.1, 38.9), 4326), 0.0008983111749910168) and ST_intersects("geom", ST_geomFromText('POLYGON((0 0,1 1,1 0,0 0))', 4326))) order by "n" desc limit 10 offset 20`
+        `select "name", "n" from "public"."places" where (ST_intersects("geom", ST_MakeEnvelope(-1, -2, 3, 4, 4326)) and "pt" && ST_Expand(ST_SetSRID(ST_MakePoint(-77.1, 38.9), 4326), 0.011658236740783735) and ST_DWithin("pt"::geography, (ST_SetSRID(ST_MakePoint(-77.1, 38.9), 4326))::geography, 1000) and ST_intersects("geom", ST_geomFromText('POLYGON((0 0,1 1,1 0,0 0))', 4326))) order by "n" desc limit 10 offset 20`
+      );
+    });
+
+    it("measures radius searches in meters for every SRID (O1)", () => {
+      const radius = (srid: number) =>
+        database
+          .toSearchQuery({
+            ...base,
+            geoFields: { pt: { srid, type: "POINT" } },
+            components: [
+              { field: "pt", operation: "geo_radius", value: [1, 2, 500] },
+            ],
+            context: { fields: ["name"] },
+            subqueryOptions: {},
+          } as any)
+          .toString();
+      // projected SRIDs: point in the column SRID, both sides to geography
+      expect(radius(3857)).to.equal(
+        `select "name" from "public"."places" where (ST_DWithin(ST_Transform("pt", 4326)::geography, ST_Transform(ST_SetSRID(ST_MakePoint(1, 2), 3857), 4326)::geography, 500))`
+      );
+      // no reference system: distance in the column's native units
+      expect(radius(0)).to.equal(
+        `select "name" from "public"."places" where (ST_DWithin("pt", ST_SetSRID(ST_MakePoint(1, 2), 0), 500))`
       );
     });
 

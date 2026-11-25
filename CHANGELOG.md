@@ -43,6 +43,17 @@ category, request ids and log events are unchanged.
   names as deprecated aliases (`SEPERATOR`, `PIPE_SEPERATOR`,
   `COMPLEX_RESOLVER_SEPERATOR`, `getFirstIfSeperated`, `seperateByKeyPrefix`).
 
+### Breaking
+- **O1** PostGIS radius search (`field.geo_radius=long,lat,meters`, GraphQL
+  / gRPC `radius_<field>`) now measures **meters**. 1.x converted meters to
+  degrees with a constant 10x too large (`DD_BASE = 1113200`) and ignored
+  latitude, so it searched roughly 1/10 of the requested distance. Results
+  change: callers that compensated by passing larger radii must pass the
+  real distance. SRID 4326 columns use `ST_DWithin` on `geography` behind a
+  bounding-box prefilter that uses the column's geometry index; other SRIDs
+  are transformed to 4326; SRID 0 columns use native units.
+  `metersToDecimalDegrees` and `DD_BASE` remain exported but are deprecated.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

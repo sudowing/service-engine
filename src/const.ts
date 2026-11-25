@@ -170,7 +170,16 @@ export const SEARCH_QUERY_CONTEXT_DESCRIPTION = {
 };
 
 export const SRID = 4326;
+/**
+ * @deprecated 10x the meters in a degree; produced radius searches ~1/10 of
+ * the requested distance (bug O1). Radius search now measures meters with
+ * PostGIS geography; kept only for deep-import compatibility.
+ */
 export const DD_BASE = 1113200;
+// bounds used to size the index-friendly bounding box around a radius search
+export const METERS_PER_DEGREE_LATITUDE_MIN = 110574;
+export const METERS_PER_DEGREE_LONGITUDE_EQUATOR = 111320;
+export const SRID_WGS84 = 4326;
 
 export const BASIC_QUERY_OPERATIONS = new Map();
 BASIC_QUERY_OPERATIONS.set("gt", ">");

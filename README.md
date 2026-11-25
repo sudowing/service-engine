@@ -150,7 +150,7 @@ This feature works by identifying any fields of a geometric type (as reported in
 Additionally, any fields of this type are published as GeoJSON (after being transformed from WKT).
 
 Current support for spatial search functions include:
-- Radius ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html))
+- Radius ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html) on `geography`): `field.geo_radius=long,lat,meters`, distance in meters
 - Bounding Box ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html) & [ST_MakeEnvelope](http://www.postgis.net/docs/ST_MakeEnvelope.html))
 - Custom Polygon ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html) & [ST_GeomFromText](http://www.postgis.net/docs/ST_GeomFromText.html))
 

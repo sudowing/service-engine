@@ -2,7 +2,6 @@ import type { Knex } from "knex";
 
 import * as cnst from "./const";
 import * as ts from "./interfaces";
-import { metersToDecimalDegrees } from "./utils";
 
 /* tslint:disable */
 
@@ -14,6 +13,70 @@ export const sqlSchemaResource = ({
   resource_schema === ""
     ? resource_name
     : `${resource_schema}.${resource_name}`;
+
+/**
+ * @description Radius search measured in meters. The point is given in the
+ * column's SRID (long/lat for 4326).
+ * - SRID 4326: exact distance on the spheroid via `geography`, behind a
+ *   bounding-box prefilter (`&&`) that can use the column's geometry index.
+ *   The box is sized from the latitude so it always contains the radius.
+ * - other SRIDs: both sides are transformed to 4326 before measuring.
+ * - SRID 0 (no reference system): meters cannot be computed; the distance is
+ *   applied in the column's native units.
+ * @param {Knex.QueryBuilder} sql
+ * @param {string} field
+ * @param {number} srid
+ * @param {number} long
+ * @param {number} lat
+ * @param {number} meters
+ */
+export const radiusSearch = (
+  sql: Knex.QueryBuilder,
+  field: string,
+  srid: number,
+  long: number,
+  lat: number,
+  meters: number
+) => {
+  const point = "ST_SetSRID(ST_MakePoint(?, ?), ?)";
+  if (Number(srid) === cnst.SRID_WGS84) {
+    const cosLat = Math.max(Math.cos((lat * Math.PI) / 180), 1e-6);
+    const degrees =
+      1.01 *
+      Math.max(
+        meters / cnst.METERS_PER_DEGREE_LATITUDE_MIN,
+        meters / (cnst.METERS_PER_DEGREE_LONGITUDE_EQUATOR * cosLat)
+      );
+    sql
+      .andWhereRaw(`?? && ST_Expand(${point}, ?)`, [
+        field,
+        long,
+        lat,
+        srid,
+        degrees,
+      ])
+      .andWhereRaw(`ST_DWithin(??::geography, (${point})::geography, ?)`, [
+        field,
+        long,
+        lat,
+        srid,
+        meters,
+      ]);
+  } else if (Number(srid) > 0) {
+    sql.andWhereRaw(
+      `ST_DWithin(ST_Transform(??, ${cnst.SRID_WGS84})::geography, ST_Transform(${point}, ${cnst.SRID_WGS84})::geography, ?)`,
+      [field, long, lat, srid, meters]
+    );
+  } else {
+    sql.andWhereRaw(`ST_DWithin(??, ${point}, ?)`, [
+      field,
+      long,
+      lat,
+      srid,
+      meters,
+    ]);
+  }
+};
 
 export const toSearchQuery = ({
   db,
@@ -92,13 +155,7 @@ export const toSearchQuery = ({
           } else if (operation === cnst.GEO_RADIUS) {
             // long lat to match order in bbox
             const [long, lat, meters] = (value as number[]).map(Number);
-            const coords = st.setSRID(
-              st.makePoint(long, lat),
-              geoFields[field].srid
-            );
-            sql.andWhere(
-              st.dwithin(field, coords, metersToDecimalDegrees(meters))
-            );
+            radiusSearch(sql, field, geoFields[field].srid, long, lat, meters);
           } else if (operation === cnst.GEO_POLYGON) {
             // TODO: eval this
             sql.andWhere(

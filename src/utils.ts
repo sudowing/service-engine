@@ -543,6 +543,11 @@ export const uniqueKeyComponents = (report: ts.IValidatorInspectorReport) =>
  * @description conversion of meters to units used in spatial queries
  * @param {number} meters
  */
+/**
+ * @deprecated produced degrees ~10x too small (bug O1); radius search now
+ * measures meters with PostGIS geography (see database.toSearchQuery).
+ * @param {number} meters
+ */
 export const metersToDecimalDegrees = (meters: number) => meters / cnst.DD_BASE;
 
 /**

@@ -645,15 +645,36 @@ function integrationSuite(dialect: TDialect) {
         );
         expect(ids(inPolygon.json)).to.deep.equal([3]);
 
+        // radius is in meters: the white house is ~1,024 m and the capitol
+        // ~1,813 m from (-77.03, 38.89). 1.x searched ~1/10 of that (O1).
+        const within1500 = await rest(
+          "GET",
+          `/service/${P}places?pt.geo_radius=-77.03,38.89,1500&|orderBy=id&|fields=id`
+        );
+        expect(ids(within1500.json)).to.deep.equal([1]);
         const nearDc = await rest(
           "GET",
-          `/service/${P}places?pt.geo_radius=-77.03,38.89,50000&|orderBy=id&|fields=id,pt`
+          `/service/${P}places?pt.geo_radius=-77.03,38.89,5000&|orderBy=id&|fields=id,pt`
         );
         expect(ids(nearDc.json)).to.deep.equal([1, 2]);
         expect(nearDc.json[0].pt).to.deep.equal({
           type: "Point",
           coordinates: [-77.0365, 38.8977],
         });
+      });
+
+      it("measures GraphQL & gRPC radius searches in meters", async () => {
+        const { json } = await gql(
+          `{ Search${N}Places(payload: { geo: { radius_pt: { long: -77.03, lat: 38.89, meters: 1500 } } }) { data { id } } }`
+        );
+        expect(ids(json.data[`Search${N}Places`].data)).to.deep.equal([1]);
+        const viaGrpc = await rpc(`Search${N}Places`, {
+          payload: {
+            geo: { radius_pt: { long: -77.03, lat: 38.89, meters: 5000 } },
+          },
+          context: { fields: "id", orderBy: "id" },
+        });
+        expect(ids(viaGrpc.data)).to.deep.equal([1, 2]);
       });
 
       it("searches geo columns whose names contain underscores", async () => {
