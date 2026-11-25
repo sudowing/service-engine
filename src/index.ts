@@ -1,5 +1,5 @@
 import cors from "@koa/cors";
-import { ApolloServer } from "apollo-server-koa";
+import { ApolloServer } from "@apollo/server";
 import { createLogger } from "bunyan";
 import knexPostgis from "knex-postgis";
 import Koa from "koa";
@@ -13,6 +13,7 @@ import {
   DEFAULT_GRPC_PORT,
 } from "./const";
 import { author } from "./credit";
+import { formatLegacyError, graphqlMiddleware } from "./graphql";
 import {
   IObjectTransformerMap,
   IComplexResourceConfig,
@@ -105,7 +106,19 @@ export const ignite = async ({
     });
 
   const { schema, context } = AppModule;
-  const apolloServer = new ApolloServer({ schema, context }); // ,debug
+  const graphqlPath = `/${metadata.appName}/graphql/`;
+  const apolloServer = Object.assign(
+    new ApolloServer({
+      schema,
+      formatError: formatLegacyError,
+      // apollo-server@2 had no CSRF prevention and served GET queries to any
+      // client; keep that so existing GET consumers are not rejected
+      csrfPrevention: false,
+    }),
+    // set by apollo-server-koa@2's applyMiddleware; kept for consumers
+    { graphqlPath }
+  );
+  await apolloServer.start();
 
   const App = new Koa()
     .use(cors())
@@ -144,12 +157,8 @@ export const ignite = async ({
     .use(appRouter.routes())
     .use(appRouter.allowedMethods())
     .use(serviceRouter.routes())
-    .use(serviceRouter.allowedMethods());
-
-  apolloServer.applyMiddleware({
-    app: App as any, // apollo-server-koa@2 is typed against koa@2
-    path: `/${metadata.appName}/graphql/`,
-  });
+    .use(serviceRouter.allowedMethods())
+    .use(graphqlMiddleware(apolloServer, graphqlPath, context));
 
   // little self promotion for all my effort :+1:
   logger.info(author, `🤝 Let's do some work together!`);

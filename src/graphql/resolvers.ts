@@ -1,4 +1,5 @@
-import { UserInputError } from "apollo-server-koa";
+import { ApolloServerErrorCode } from "@apollo/server/errors";
+import { GraphQLError } from "graphql";
 
 import { NON_RETURNING_SUCCESS_RESPONSE } from "../const";
 import { genCountQuery } from "../database";
@@ -11,6 +12,12 @@ import {
 } from "../utils";
 
 const apiType = "GRAPHQL";
+
+// equivalent of apollo-server@2's `new UserInputError(message, extensions)`
+const userInputError = (message: string, extensions: Record<string, any>) =>
+  new GraphQLError(message, {
+    extensions: { ...extensions, code: ApolloServerErrorCode.BAD_USER_INPUT },
+  });
 export const makeServiceResolver =
   (resourcesMap: IClassResourceMap) =>
   (resource, hardDelete: boolean, supportsReturn: boolean) =>
@@ -157,13 +164,13 @@ export const makeServiceResolver =
         // if ([null, undefined].includes(output)) {
       } catch {
         // log error && // not a user input error
-        throw new UserInputError("cnst.INTERNAL_SERVER_ERROR", {
+        throw userInputError("cnst.INTERNAL_SERVER_ERROR", {
           detail: serviceResponse,
           reqId,
         });
       }
     } else {
-      throw new UserInputError("HTTP_STATUS.BAD_REQUEST", {
+      throw userInputError("HTTP_STATUS.BAD_REQUEST", {
         detail: serviceResponse,
         reqId,
       });
