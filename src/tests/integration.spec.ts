@@ -312,33 +312,28 @@ function integrationSuite(dialect: TDialect) {
       expect((await rest("GET", `/service/${P}ro_items`)).status).to.equal(200);
     });
 
-    // known 1.x issue: calculated field aliases are unquoted, so oracle
-    // upper-cases them (ORA-00904). See CHANGE_SUMMARY.md.
-    (dialect === "oracledb" ? it.skip : it)(
-      "queries complex resources over their subresource",
-      async () => {
-        const { json } = await rest(
+    it("queries complex resources over their subresource", async () => {
+      const { json } = await rest(
+        "GET",
+        `/service/${P}i001_post_counts:${P}posts?>views.gte=1&|orderBy=user_id`
+      );
+      expect(
+        json.map(({ n, user_id }) => [Number(n), Number(user_id)])
+      ).to.deep.equal([
+        [1, 1],
+        [1, 2],
+      ]);
+      // the subquery context separator is accepted under both spellings
+      // (known 1.x issue: it is dropped before the subquery is parsed)
+      for (const key of ["separator", "seperator"]) {
+        const sub = await rest(
           "GET",
-          `/service/${P}i001_post_counts:${P}posts?>views.gte=1&|orderBy=user_id`
+          `/service/${P}i001_post_counts:${P}posts?>views.gte=1&]${key}=,&|orderBy=user_id`
         );
-        expect(
-          json.map(({ n, user_id }) => [Number(n), Number(user_id)])
-        ).to.deep.equal([
-          [1, 1],
-          [1, 2],
-        ]);
-        // the subquery context separator is accepted under both spellings
-        // (known 1.x issue: it is dropped before the subquery is parsed)
-        for (const key of ["separator", "seperator"]) {
-          const sub = await rest(
-            "GET",
-            `/service/${P}i001_post_counts:${P}posts?>views.gte=1&]${key}=,&|orderBy=user_id`
-          );
-          expect(sub.status, key).to.equal(200);
-          expect(sub.json, key).to.have.length(2);
-        }
+        expect(sub.status, key).to.equal(200);
+        expect(sub.json, key).to.have.length(2);
       }
-    );
+    });
 
     it("debug category returns the generated query without executing it", async () => {
       const { json } = await rest(

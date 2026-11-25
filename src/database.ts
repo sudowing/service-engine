@@ -226,10 +226,16 @@ export const aggregationFnBuilder =
   (db: Knex) =>
   (calculatedFields: any, groupBy?: string[]) =>
   (knex_query: Knex.QueryBuilder): Knex.QueryBuilder => {
+    // oracle upper-cases unquoted identifiers, so an unquoted alias (`as n`)
+    // no longer matches the quoted column the outer query filters on ("n").
+    // Other dialects keep the unquoted alias so their SQL is unchanged.
+    const quoteAlias = db.client.config.client === "oracledb";
     const defineCalculatedFields = (arr: string[]): (string | Knex.Raw)[] =>
       arr.map((item) =>
         calculatedFields[item]
-          ? db.raw(`${calculatedFields[item]} as ${item}`)
+          ? quoteAlias
+            ? db.raw(`${calculatedFields[item]} as ??`, [item])
+            : db.raw(`${calculatedFields[item]} as ${item}`)
           : item
       );
 

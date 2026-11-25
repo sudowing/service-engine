@@ -141,7 +141,7 @@ describe("database", () => {
       [
         // oracle does not accept `as` for subquery aliases
         "oracledb",
-        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) top_main group by "name") top_complex where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
+        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) top_main group by "name") top_complex where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
       ],
     ]) {
       it(`wraps the subquery and applies calculated fields (${client})`, () => {
