@@ -1,5 +1,7 @@
 import { randomUUID as uuidv4 } from "node:crypto";
 
+import { status as GrpcStatus } from "@grpc/grpc-js";
+
 import {
   NON_RETURNING_SUCCESS_RESPONSE,
   NON_RETURNING_FAILURE_RESPONSE,
@@ -24,6 +26,18 @@ const nonReturningResponse = (val: any) =>
   val ? NON_RETURNING_SUCCESS_RESPONSE : NON_RETURNING_FAILURE_RESPONSE;
 
 const apiType = "GRPC";
+
+/**
+ * @description gRPC error with a meaningful status code. `details` carries
+ * the same JSON body as 1.x (which always answered UNKNOWN).
+ * @param {GrpcStatus} code
+ * @param {object} body
+ */
+export const grpcError = (code: GrpcStatus, body: Record<string, any>) =>
+  Object.assign(new Error(JSON.stringify(body)), {
+    code,
+    details: JSON.stringify(body),
+  });
 
 const DEFAULT_INPUT = () => ({
   payload: {},
@@ -212,10 +226,8 @@ export const grpcMethodGenerator =
         // if single record searched and not returned -- 404
         // if ([null, undefined].includes(output)) {
       } catch (err) {
-        const message =
-          err.message === UNIQUE_RECORD_NOT_FOUND_WITH_KEYS
-            ? "BAD_REQUEST"
-            : "INTERNAL_SERVER_ERROR";
+        const notFound = err.message === UNIQUE_RECORD_NOT_FOUND_WITH_KEYS;
+        const message = notFound ? "BAD_REQUEST" : "INTERNAL_SERVER_ERROR";
 
         resource.logger.error(
           {
@@ -228,14 +240,12 @@ export const grpcMethodGenerator =
         );
 
         callback(
-          new Error(
-            JSON.stringify({
-              message,
-              reqId,
-              err,
-              detail: err.message,
-            })
-          )
+          grpcError(notFound ? GrpcStatus.NOT_FOUND : GrpcStatus.INTERNAL, {
+            message,
+            reqId,
+            err,
+            detail: err.message,
+          })
         );
       }
     } else {
@@ -249,13 +259,11 @@ export const grpcMethodGenerator =
       );
 
       callback(
-        new Error(
-          JSON.stringify({
-            message: "BAD_REQUEST",
-            detail: serviceResponse,
-            reqId,
-          })
-        )
+        grpcError(GrpcStatus.INVALID_ARGUMENT, {
+          message: "BAD_REQUEST",
+          detail: serviceResponse,
+          reqId,
+        })
       );
     }
   };

@@ -631,13 +631,33 @@ function integrationSuite(dialect: TDialect) {
       });
     });
 
-    it("returns structured errors", async () => {
+    // 1.x answered every error with status UNKNOWN (O14); `details` is unchanged
+    it("returns NOT_FOUND for a missing record", async () => {
       const err: any = await rpc(`Read${N}Users`, { id: 999 }).catch((e) => e);
-      expect(err.code).to.equal(grpc.status.UNKNOWN);
+      expect(err.code).to.equal(grpc.status.NOT_FOUND);
       expect(JSON.parse(err.details)).to.include({
         message: "BAD_REQUEST",
         detail: "Unique Record Not Found with those keys",
       });
+    });
+
+    it("returns INVALID_ARGUMENT for invalid requests", async () => {
+      const err: any = await rpc(`Search${N}Users`, {
+        context: { orderBy: "nope" },
+      }).catch((e) => e);
+      expect(err.code).to.equal(grpc.status.INVALID_ARGUMENT);
+      const details = JSON.parse(err.details);
+      expect(details.message).to.equal("BAD_REQUEST");
+      expect(details.detail.errorType).to.equal("context_errors");
+    });
+
+    it("returns INTERNAL for database failures", async () => {
+      // duplicate primary key: every dialect rejects the insert
+      const err: any = await rpc(`Create${N}Users`, {
+        payload: [{ id: 1, handle: "duplicate" }],
+      }).catch((e) => e);
+      expect(err.code).to.equal(grpc.status.INTERNAL);
+      expect(JSON.parse(err.details).message).to.equal("INTERNAL_SERVER_ERROR");
     });
   });
 

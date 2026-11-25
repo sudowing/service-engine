@@ -66,6 +66,16 @@ category, request ids and log events are unchanged.
   | database / server fault: `message` | `"cnst.INTERNAL_SERVER_ERROR"` | `"Internal server error"` |
   | database / server fault: `extensions.code` | `BAD_USER_INPUT` | `INTERNAL_SERVER_ERROR` |
 
+- **O14** gRPC errors carry meaningful status codes instead of always
+  `UNKNOWN` (2). The `details` JSON (`message`, `reqId`, `detail`) is
+  byte-identical to 1.x; only clients branching on `UNKNOWN` are affected.
+
+  | situation | 1.x | 2.0 |
+  |---|---|---|
+  | invalid request (validation / context errors) | `UNKNOWN` (2) | `INVALID_ARGUMENT` (3) |
+  | `Read*` with no matching record | `UNKNOWN` (2) | `NOT_FOUND` (5) |
+  | database / server fault | `UNKNOWN` (2) | `INTERNAL` (13) |
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,
