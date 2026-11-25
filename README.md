@@ -60,6 +60,8 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [.proto file](#rest-endpoints_proto_file)
     * [GraphQL SDL](#rest-endpoints_graph_ql_sdl)
 * [Development Notes](#development-notes)
+    * [Node Version](#development-notes_node-versions)
+    * [Scripts](#development-notes_scripts)
     * [NPM Link](#development-notes_npm-link)
     * [File Watchers](#development-notes_file-watchers)
     * [Publishing](#development-notes_publishing)
@@ -670,24 +672,28 @@ The resources above were used repeatedly during development to get an idea of th
 
 ## <a id="development-notes_node-versions"></a>Node Version
 
-These are the versions of Node & NPM used to build the most recent versions of this package.
+This package supports active Node.js LTS releases (`engines.node` is `>=24`). Development uses the current Active LTS, pinned in [`.nvmrc`](./.nvmrc):
 
 ```sh
-# node version
-node -v
-v14.17.3
-
-# npm version
-npm -v
-7.20.2
+nvm use   # node 26 (LTS "Lithium")
+npm ci
 ```
 
-## <a id="development-notes_npm-peer-dependencies-issue"></a>NPM Peer Dependencies Issue
+The published build is CommonJS. A few dependencies are ESM-only and are loaded through Node's built-in `require(esm)` support, which is why Node 24+ is required.
+
+## <a id="development-notes_scripts"></a>Scripts
 
 ```sh
-# knex has a sqlite v4 dependency. We are using v5
-npm i --legacy-peer-deps
+npm run lint          # prettier --check + eslint
+npm run lint:fix      # prettier --write + eslint --fix
+npm run typecheck     # tsc --noEmit (includes tests)
+npm test              # mocha + tsx: unit tests and the sqlite integration suite
+npm run test:coverage # same, with c8 coverage (./coverage)
+npm run build         # tsc -> ./lib (tests excluded)
+npm run bake          # lint:fix, typecheck, test, build
 ```
+
+`src/tests/integration.spec.ts` boots `ignite()` against a seeded sqlite database and exercises the REST, GraphQL & gRPC interfaces end to end. `src/tests/database.spec.ts` pins the SQL generated for each supported dialect (including the PostGIS geo operations), so it does not need a running database.
 
 ## <a id="development-notes_npm-link"></a>NPM Link
 

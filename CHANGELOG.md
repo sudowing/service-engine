@@ -5,6 +5,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+Modernization release. Public call signatures are unchanged: `ignite`,
+`initPostProcessing`, `permit`, `genNextMigrationName` and
+`modularMigration` accept the same arguments and `ignite()` still resolves
+`{ App, logger, apolloServer, AppShortName, grpcService }`. REST URL
+patterns, GraphQL operations/types, gRPC services/messages, the `debug`
+category, request ids and log events are unchanged.
+
+### Changed
+- Requires Node.js `>=24` (active LTS). Output remains CommonJS.
+- TypeScript 6; ESLint (flat config) replaces tslint; Prettier 3; mocha 12 +
+  tsx; c8 replaces nyc.
+- knex 0.20 -> 3, knex-postgis 0.14. Generated SQL is identical for every
+  supported dialect.
+- koa 3, @koa/router 15, @koa/bodyparser (replaces koa-bodyparser),
+  koa-compress 5, @koa/cors 5.
+- apollo-server-koa 2 -> @apollo/server 5; @graphql-modules/core ->
+  @graphql-tools/schema; graphql 14 -> 16; graphql-type-json ->
+  graphql-scalars. `apolloServer` is now an `@apollo/server` instance (it
+  still has `graphqlPath`).
+- @grpc/grpc-js 1.14, @grpc/proto-loader 0.8; joi 18; change-case 5;
+  sqlite3 6.
+- The generated `.proto` uses `optional` where it used `required`. proto3
+  does not allow `required`, and protobufjs 7 / protoc reject it. Field
+  numbers and the wire format are unchanged; clients built from the
+  previous proto keep working.
+- `Resource` (`class.ts`) rewritten. Same public surface; `search()` no
+  longer replaces the caller's `input.payload`.
+- `uuid` replaced by `node:crypto` `randomUUID`.
+
+### Kept for compatibility
+- GraphQL errors still mirror custom extensions under
+  `extensions.exception`, as apollo-server 2 did.
+- GraphQL GET queries work without CSRF headers (`csrfPrevention: false`).
+- `/.well-known/apollo/server-health` still responds `{"status":"pass"}`.
+- GraphQL stays mounted at `/<appShortName>/graphql/` (exact path).
+- bunyan remains the logger, because `ignite()` returns it.
+
+### Known differences
+- graphql-js 16 words some parse/validation error messages differently.
+- A GraphQL mutation sent with GET still returns 405, with a JSON error body.
+- The GraphQL Playground (retired upstream) is replaced by Apollo's landing
+  page / Sandbox outside production.
+- change-case 5 keeps accented characters in a non-ASCII `appShortName` or
+  migration name. Resource names were already limited to `[0-9a-zA-Z_]`.
+
+### Removed
+- Unused dependencies: js-yaml, jsonwebtoken, http-status-codes,
+  joi-to-swagger, koa-router, uuid, install. `bundledDependencies` dropped.
 
 ## [1.9.1] - 2021-11-14
 ### Fixed

@@ -1,4 +1,4 @@
-import { Buffer } from "buffer";
+import { Buffer } from "node:buffer";
 
 import * as fs from "fs";
 import * as path from "path";
@@ -1116,7 +1116,7 @@ export const genNextMigrationName = ({ date, id, args }) => {
   const timestamp = date
     .toISOString()
     .replace(cnst.REGEX_NON_DIGIT, "")
-    .substr(0, 14);
+    .slice(0, 14);
   const name = snakeCase(
     args.length ? args.join("-") : cnst.DEFAULT_MIGRATION_SCRIPT_NAME
   );
