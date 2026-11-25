@@ -98,7 +98,7 @@ export const gqlModule = async ({
           }
         }
         if (!permit.create) {
-          delete output.Query[`Create${ResourceName}`];
+          delete output.Mutation[`Create${ResourceName}`];
         }
         if (!permit.read) {
           delete output.Query[`Search${ResourceName}`];

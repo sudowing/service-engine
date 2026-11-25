@@ -1,7 +1,13 @@
 import { expect } from "chai";
+import Joi from "joi";
+import { knex } from "knex";
+import knexPostgis from "knex-postgis";
 import "mocha";
 import sinon from "sinon";
 
+import { Resource } from "../class";
+import * as cnst from "../const";
+import { toSchemaScalar } from "../dialects/sqlite3";
 import * as gql from "../graphql";
 
 describe("graphql", () => {
@@ -37,6 +43,53 @@ describe("graphql", () => {
         code: "GRAPHQL_PARSE_FAILED",
         exception: {},
       });
+    });
+  });
+
+  describe("gqlModule", () => {
+    it("only publishes resolvers the permissions allow", async () => {
+      const db = knex({ client: "sqlite3", useNullAsDefault: true });
+      const resource = new Resource({
+        db,
+        st: knexPostgis(db),
+        logger: { debug() {}, info() {}, error() {} } as any,
+        name: "_items",
+        validator: Joi.object({
+          id: Joi.number().invalid(cnst.SYMBOL_UNIQUE_KEY_COMPONENT),
+          name: Joi.string(),
+        }),
+        schemaResource: { resource_schema: "", resource_name: "items" },
+        supportsReturn: false,
+        pageLimit: 10,
+      });
+      const column = (type: string, primarykey: number) => ({
+        resource_type: "table",
+        notnull: primarykey,
+        type,
+        primarykey,
+      });
+      const { AppModule } = await gql.gqlModule({
+        dbResources: {
+          _items: { id: column("integer", 1), name: column("text", 0) },
+        },
+        Resources: [["_items", resource]],
+        toSchemaScalar,
+        hardDelete: true,
+        metadata: {},
+        supportsReturn: false,
+        permissions: {
+          systemPermissions: cnst.PERMIT_CRUD,
+          resourcePermissions: { _items: cnst.PERMIT_READ },
+        },
+      });
+      const { Query, Mutation } = AppModule.resolvers[1] as any;
+      expect(Object.keys(Query).sort()).to.deep.equal([
+        "ReadItems",
+        "SearchItems",
+      ]);
+      // Create* was pruned from Query instead of Mutation (O11)
+      expect(Object.keys(Mutation)).to.deep.equal([]);
+      await db.destroy();
     });
   });
 
