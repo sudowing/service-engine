@@ -33,7 +33,7 @@ function integrationSuite(dialect: TDialect) {
   const P = RESOURCE_PREFIX[dialect];
   const N = OPERATION_PREFIX[dialect];
   const returning = supportsReturnOnCreateAndUpdate(dialect);
-  const grpcPort = 51000 + Math.floor(Math.random() * 4000);
+  const grpcPort = 41000 + Math.floor(Math.random() * 4000);
 
   let dir: string;
   let db: Knex;

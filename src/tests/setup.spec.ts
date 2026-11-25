@@ -22,7 +22,7 @@ describe("setup", () => {
     index.ignite({
       db,
       metadata: { appShortName: "setup-test", servers: [] },
-      grpcPort: 52000 + Math.floor(Math.random() * 3000),
+      grpcPort: 45000 + Math.floor(Math.random() * 3000),
       ...overrides,
     });
 

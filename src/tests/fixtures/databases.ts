@@ -57,24 +57,24 @@ export const connectionConfig = (
     case "pg":
       return {
         client: "pg",
-        connection: net("pg", 55432, "postgres", "sepass", "se_test"),
+        connection: net("pg", 15432, "postgres", "sepass", "se_test"),
       };
     case "redshift":
       // no local Redshift exists: the redshift dialect is exercised against
       // Postgres (its survey query only uses pg_catalog)
       return {
         client: "redshift",
-        connection: net("redshift", 55432, "postgres", "sepass", "se_redshift"),
+        connection: net("redshift", 15432, "postgres", "sepass", "se_redshift"),
       };
     case "mysql2":
       return {
         client: "mysql2",
-        connection: net("mysql2", 53306, "root", "sepass", "se"),
+        connection: net("mysql2", 13306, "root", "sepass", "se"),
       };
     case "mssql": {
       const { host, ...rest } = net(
         "mssql",
-        51433,
+        11433,
         "sa",
         "Se_Pass_2026!",
         "se"
@@ -91,7 +91,7 @@ export const connectionConfig = (
     case "oracledb": {
       const { host, port, user, password, database } = net(
         "oracledb",
-        51521,
+        11521,
         "se",
         "sepass",
         "FREEPDB1"
