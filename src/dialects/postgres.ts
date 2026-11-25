@@ -222,7 +222,7 @@ export const toSchemaScalar = (type: string) => {
     case "int8":
       return "Float";
     // 8.2. Monetary Types":
-    case "money || bigint in js":
+    case "money": // bigint in js
       return "String"; // string as it is arbitrary length
     // 8.3. Character Types":
     // case "character varying(n)": // ignore. default will be string
