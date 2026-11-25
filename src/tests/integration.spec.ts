@@ -483,11 +483,27 @@ function integrationSuite(dialect: TDialect) {
       expect(status).to.equal(200);
       expect(json.errors).to.have.length(1);
       expect(json.errors[0].path).to.deep.equal([`Create${N}Users`]);
+      // 1.x: message "cnst.INTERNAL_SERVER_ERROR", code BAD_USER_INPUT (O10)
+      expect(json.errors[0].message).to.equal("Internal server error");
+      expect(json.errors[0].extensions.code).to.equal("INTERNAL_SERVER_ERROR");
       expect(json.errors[0].extensions.reqId).to.be.a("string");
       expect(json.errors[0].extensions.detail.result).to.not.have.property(
         "sql"
       );
     });
+
+    // only the sqlite3 & postgres type maps turn varchar(n) into a Joi max
+    if (["sqlite3", "pg"].includes(dialect)) {
+      it("reports validation errors as BAD_USER_INPUT", async () => {
+        const { json } = await gql(
+          `mutation { Create${N}Users(payload: [{ id: 60, handle: "${"x".repeat(60)}" }]) { data { ${returning ? "handle" : "success"} } } }`
+        );
+        const [error] = json.errors;
+        expect(error.message).to.equal("Bad request: validation_error");
+        expect(error.extensions.code).to.equal("BAD_USER_INPUT");
+        expect(error.extensions.detail.errorType).to.equal("validation_error");
+      });
+    }
 
     it("keeps the apollo-server@2 error shape", async () => {
       const { status, json } = await gql(
@@ -495,7 +511,8 @@ function integrationSuite(dialect: TDialect) {
       );
       expect(status).to.equal(200);
       const [error] = json.errors;
-      expect(error.message).to.equal("HTTP_STATUS.BAD_REQUEST");
+      // 1.x message was the literal "HTTP_STATUS.BAD_REQUEST" (O10)
+      expect(error.message).to.equal("Bad request: context_errors");
       expect(error.extensions.code).to.equal("BAD_USER_INPUT");
       expect(error.extensions.detail.errorType).to.equal("context_errors");
       expect(error.extensions.exception.detail).to.deep.equal(

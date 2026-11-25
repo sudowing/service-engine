@@ -54,6 +54,18 @@ category, request ids and log events are unchanged.
   are transformed to 4326; SRID 0 columns use native units.
   `metersToDecimalDegrees` and `DD_BASE` remain exported but are deprecated.
 
+- **O10** GraphQL errors raised by service resolvers have real messages,
+  and database / server faults use code `INTERNAL_SERVER_ERROR`.
+  `extensions.detail`, `reqId`, the `exception` mirror and the HTTP status
+  (200) are unchanged.
+
+  | | 1.x | 2.0 |
+  |---|---|---|
+  | invalid request: `message` | `"HTTP_STATUS.BAD_REQUEST"` | `"Bad request: <errorType>"`, e.g. `"Bad request: validation_error"` |
+  | invalid request: `extensions.code` | `BAD_USER_INPUT` | `BAD_USER_INPUT` |
+  | database / server fault: `message` | `"cnst.INTERNAL_SERVER_ERROR"` | `"Internal server error"` |
+  | database / server fault: `extensions.code` | `BAD_USER_INPUT` | `INTERNAL_SERVER_ERROR` |
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

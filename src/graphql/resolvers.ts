@@ -14,11 +14,15 @@ import {
 
 const apiType = "GRAPHQL";
 
-// equivalent of apollo-server@2's `new UserInputError(message, extensions)`
-const userInputError = (message: string, extensions: Record<string, any>) =>
-  new GraphQLError(message, {
-    extensions: { ...extensions, code: ApolloServerErrorCode.BAD_USER_INPUT },
-  });
+// GraphQL errors carrying the service response (`detail`) and request id.
+// Invalid requests use BAD_USER_INPUT; database / server faults use
+// INTERNAL_SERVER_ERROR (1.x labelled both BAD_USER_INPUT).
+const serviceError =
+  (code: ApolloServerErrorCode) =>
+  (message: string, extensions: Record<string, any>) =>
+    new GraphQLError(message, { extensions: { ...extensions, code } });
+const badRequest = serviceError(ApolloServerErrorCode.BAD_USER_INPUT);
+const internalError = serviceError(ApolloServerErrorCode.INTERNAL_SERVER_ERROR);
 export const makeServiceResolver =
   (resourcesMap: IClassResourceMap) =>
   (resource, hardDelete: boolean, supportsReturn: boolean) =>
@@ -174,13 +178,14 @@ export const makeServiceResolver =
           { reqId, resource: resource.name, operation, err },
           "graphql resolver error"
         );
-        throw userInputError("cnst.INTERNAL_SERVER_ERROR", {
+        throw internalError("Internal server error", {
           detail: serviceResponse,
           reqId,
         });
       }
     } else {
-      throw userInputError("HTTP_STATUS.BAD_REQUEST", {
+      // e.g. "Bad request: validation_error" / "Bad request: context_errors"
+      throw badRequest(`Bad request: ${serviceResponse.errorType}`, {
         detail: serviceResponse,
         reqId,
       });
