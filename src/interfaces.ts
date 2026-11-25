@@ -1,7 +1,7 @@
 import * as bunyan from "bunyan";
 import * as Joi from "joi";
-import * as knex from "knex";
-import * as knexPostgis from "knex-postgis";
+import type { Knex } from "knex";
+import type KnexPostgis from "knex-postgis";
 
 export interface IParamsToQueryString {
   field: string;
@@ -87,15 +87,15 @@ export interface ISearchQueryResponse {
 }
 
 export interface IParamsGenerateOperations {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   validator: Joi.Schema;
   resource: string;
 }
 
 export interface IParamsQueryCore {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resource: string;
   context: ISearchQueryContext;
   schemaResource: ISchemaResource;
@@ -139,14 +139,14 @@ export interface IServiceResource {
 }
 
 export interface IServiceConfig {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resources: IServiceResource;
 }
 
 export interface IResourceQueryBase {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resource: string;
 }
 
@@ -155,7 +155,7 @@ export interface IParamsControllerSpecs {
 }
 
 export interface IServiceOperationsResult {
-  sql: knex.QueryBuilder;
+  sql: Knex.QueryBuilder;
 }
 
 export type ICreateOperation = ({
@@ -240,8 +240,8 @@ export interface IClassResourceMap {
 }
 
 export interface IClassResourceConstructor {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   logger: bunyan;
   name: string;
   validator: Joi.Schema;
@@ -260,8 +260,8 @@ export type TAsyncResourceResponse = Promise<
 >;
 
 export interface IClassResource {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   logger: bunyan;
   name: string;
   validator: Joi.Schema;
@@ -295,11 +295,11 @@ export interface IClassResource {
 
 export interface ISubqueryOptions {
   subqueryContext?: boolean;
-  subquery?: knex.QueryBuilder;
+  subquery?: Knex.QueryBuilder;
   aggregationFn?: TKnexSubQuery;
 }
 
-export type TKnexSubQuery = (query: knex.QueryBuilder) => knex.QueryBuilder;
+export type TKnexSubQuery = (query: Knex.QueryBuilder) => Knex.QueryBuilder;
 
 export interface IComplexResourceConfig {
   topResourceName: string;
@@ -318,7 +318,7 @@ export interface IResolveResource {
   errorType?: undefined;
   error?: undefined;
   result: {
-    sql: knex.QueryBuilder;
+    sql: Knex.QueryBuilder;
     context: ISearchQueryContext;
     query: any;
   };
@@ -345,7 +345,7 @@ export type TResponseGenericDelete = (
 ) => TAsyncResourceResponse;
 
 export interface IDatabaseBootstrap {
-  db: knex;
+  db: Knex;
 }
 
 export interface IDatabaseBootstrapRaw extends IDatabaseBootstrap {

@@ -1,4 +1,4 @@
-import * as Knex from "knex";
+import type { Knex } from "knex";
 
 import * as cnst from "./const";
 import * as ts from "./interfaces";
@@ -113,7 +113,10 @@ export const toSearchQuery = ({
         return sql;
       })
       .orderBy(context.orderBy || [])
-      .limit(context.limit)
+      .modify((sql) => {
+        // subqueries intentionally carry no limit; avoid knex's invalid-limit warning
+        if (context.limit !== undefined) sql.limit(context.limit);
+      })
       .offset(((context.page || 1) - 1) * (context.limit || 100))
   );
 };
@@ -230,13 +233,14 @@ export const aggregationFnBuilder =
           : item
       );
 
-    // @ts-expect-error -- private property: replace field name with calculation def before executing
-    knex_query._statements = knex_query._statements.map(
-      ({ grouping, value }) => ({
-        grouping,
-        value: grouping !== "columns" ? value : defineCalculatedFields(value),
-      })
-    );
+    // replace field name with calculation def before executing.
+    // knex exposes no public API to rewrite selected columns, so this reaches
+    // into the (stable since 0.x, still present in 3.x) `_statements` array.
+    const builder = knex_query as Knex.QueryBuilder & { _statements: any[] };
+    builder._statements = builder._statements.map(({ grouping, value }) => ({
+      grouping,
+      value: grouping !== "columns" ? value : defineCalculatedFields(value),
+    }));
     return groupBy ? knex_query.groupBy(groupBy) : knex_query;
   };
 
@@ -244,11 +248,8 @@ export const genCountQuery = (
   db,
   knex_query: Knex.QueryBuilder
 ): Knex.QueryBuilder => {
-  // explictely remove sql limit
-  // https://github.com/knex/knex/blob/e37aeaa31c8ef9c1b07d2e4d3ec6607e557d800d/lib/query/compiler.js#L522
-  // https://github.com/knex/knex/blob/master/lib/query/builder.js#L872
-  // @ts-expect-error -- accessing private property
-  knex_query._single.limit = undefined;
+  // explictely remove sql limit (offset is intentionally left in place)
+  knex_query.clear("limit");
 
   const count_alias =
     db.client.config.client == "oracledb" ? "" : " as count_query";

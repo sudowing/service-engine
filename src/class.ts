@@ -1,6 +1,6 @@
 import * as bunyan from "bunyan";
-import * as knex from "knex";
-import * as knexPostgis from "knex-postgis";
+import type { Knex } from "knex";
+import type KnexPostgis from "knex-postgis";
 
 import * as Joi from "joi";
 import * as cnst from "./const";
@@ -99,8 +99,8 @@ export const genericResourceCall =
   };
 
 export class Resource implements ts.IClassResource {
-  public db: knex;
-  public st: knexPostgis.KnexPostgis;
+  public db: Knex;
+  public st: KnexPostgis.KnexPostgis;
   public logger: bunyan;
   public name: string;
   public validator: Joi.Schema;
