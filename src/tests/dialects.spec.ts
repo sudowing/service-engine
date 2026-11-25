@@ -95,6 +95,13 @@ describe("dialects", () => {
       ).to.equal(undefined);
     });
 
+    it("does not require a migrations config", () => {
+      const noMigrations = { client: { config: { client: "sqlite3" } } } as any;
+      expect(
+        getDatabaseResources({ db: noMigrations }).dbSurveyQuery
+      ).to.contain("not in ('', '_lock')");
+    });
+
     it("rejects unsupported clients", () => {
       expect(() => getDatabaseResources({ db: db("cockroachdb") })).to.throw(
         /unsupported db engine/

@@ -53,6 +53,22 @@ describe("setup", () => {
     expect(index.modularMigration).to.equal(utils.modularMigration);
   });
 
+  it("starts with a knex config that has no migrations key", async () => {
+    const plain = knex({
+      client: "sqlite3",
+      connection: { filename: join(dir, "db.sqlite") },
+      useNullAsDefault: true,
+    });
+    const { App, grpcService } = await index.ignite({
+      db: plain,
+      metadata: { appShortName: "no-migrations", servers: [] },
+      grpcPort: 45000 + Math.floor(Math.random() * 3000),
+    });
+    expect(App).to.have.property("listen");
+    grpcService.forceShutdown();
+    await plain.destroy();
+  });
+
   it("refuses db names GraphQL cannot represent", async () => {
     await db.raw('create table "bad-name" (id integer primary key)');
     const error = await startup().catch((e) => e);
