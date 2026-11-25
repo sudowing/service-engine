@@ -8,6 +8,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 
 #  <a id="table-of-contents"></a>Table of Contents
 
+* [Upgrading to 2.0](#upgrading-to-2-0)
 * [Overview](#overview)
     * [REST **and** GraphQL **and** gRPC](#overview_rest-graphql-grpc)
     * [Auto Inspection](#overview_auto-inspection)
@@ -73,6 +74,20 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 * [Versioning](#versioning)
 * [License](#license)
 
+
+# <a id="upgrading-to-2-0"></a>Upgrading to 2.0
+
+`ignite()`, `initPostProcessing`, `permit`, `genNextMigrationName` and `modularMigration` take the same arguments as in 1.x, and REST URLs, GraphQL operations and gRPC services are unchanged. Breaking changes:
+
+| Change | What to do |
+|---|---|
+| **Node.js >= 24** is required. | Upgrade Node (26 is the current LTS). |
+| **PostGIS radius search measures meters.** 1.x searched about 1/10 of the requested distance. | Pass the real distance; remove any multiplier added to compensate. |
+| **GraphQL error messages and codes.** Invalid requests: `"Bad request: <errorType>"` (code `BAD_USER_INPUT`). Database / server faults: `"Internal server error"` with code `INTERNAL_SERVER_ERROR` (was `BAD_USER_INPUT`). | Match on `extensions.code` or `extensions.detail.errorType`, not message text. |
+| **gRPC status codes.** `INVALID_ARGUMENT`, `NOT_FOUND` or `INTERNAL` instead of always `UNKNOWN`. The `details` JSON is unchanged. | Replace checks for `UNKNOWN`. |
+| **Generated `.proto` uses `optional`** where it used `required` (invalid in proto3). Field numbers and the wire format are unchanged. | Regenerate stubs from `/proto` when convenient; existing clients keep working. |
+
+Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
 
 # <a id="quick-start"></a>Quick Start
 
