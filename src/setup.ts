@@ -1,4 +1,5 @@
-import { writeFileSync } from "fs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import * as protoLoader from "@grpc/proto-loader";
 import { pascalCase } from "change-case";
@@ -21,7 +22,7 @@ import { serviceRouters } from "./rest";
 
 import { genDatabaseResourceValidators } from "./utils";
 
-const PROTO_PATH = __dirname + "/service.proto";
+const PROTO_PATH = join(__dirname, "service.proto");
 
 export const prepare = async ({
   db,
@@ -268,8 +269,7 @@ export const prepare = async ({
         );
         process.exit(1);
       }
-
-      grpcService.start();
+      // grpc-js >= 1.10 starts serving once bound; Server#start() is deprecated
     }
   );
 

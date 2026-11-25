@@ -60,7 +60,7 @@ export const grpcTypes = ({
     messages[`input${ResourceName}`] = [];
 
     for (const [field, record] of Object.entries(dbResources[name])) {
-      const { notnull, type, primarykey }: any = record;
+      const { type, primarykey }: any = record;
       const schemaScalar = toProtoScalar(type);
 
       // the check for the search -> field is needed because of config `redactedFields`
@@ -88,9 +88,10 @@ export const grpcTypes = ({
         ];
       }
 
-      messages[`${ResourceName}`].push(
-        `${notnull ? "required" : "optional"} ${schemaScalar} ${field}`
-      );
+      // proto3 has no `required` label (protobufjs >= 7 and protoc reject it);
+      // `optional` keeps field numbers/wire format identical while making the
+      // published .proto loadable by modern tooling
+      messages[`${ResourceName}`].push(`optional ${schemaScalar} ${field}`);
 
       // json as input should be a sting to get validated and stored correctly
       messages[`input${ResourceName}`].push(
@@ -100,7 +101,7 @@ export const grpcTypes = ({
       );
       if (primarykey) {
         messages[`keys${ResourceName}`].push(
-          `required ${schemaScalar} ${field}`
+          `optional ${schemaScalar} ${field}`
         );
       }
     }
@@ -185,8 +186,8 @@ export const grpcTypes = ({
           : `${ResourceName}`;
 
         messages[`args_update_${ResourceName}`] = [
-          `required keys${ResourceName} keys`,
-          `required input${ResourceName} payload`,
+          `optional keys${ResourceName} keys`,
+          `optional input${ResourceName} payload`,
         ];
 
         services.push(
@@ -249,12 +250,12 @@ export const grpcSchema = ({
   );
 
   // count
-  messages.serviceInputOptions = [`required bool count`];
+  messages.serviceInputOptions = [`optional bool count`];
   // `optional serviceInputOptions options`,
 
   messages.servicePointGeometry = [
-    `required string type`,
-    `required string coordinates`,
+    `optional string type`,
+    `optional string coordinates`,
   ];
 
   services.push(`rpc service_healthz(no_args) returns (serviceAppHealthz)`);
@@ -276,7 +277,7 @@ export const grpcSchema = ({
       }
 
       message res_float {
-        required float number = 1;
+        optional float number = 1;
       }
 
 
@@ -300,14 +301,14 @@ export const grpcSchema = ({
 
 
       message NonReturningSuccessResponse {
-        required bool success = 1;
+        optional bool success = 1;
       }
 
       message serviceAppHealthz {
-        required string serviceVersion = 1;
-        required float timestamp = 2;
-        required serviceAppMetadata metadata = 3;
-        required serviceAppDataBaseInfo db_info = 4;
+        optional string serviceVersion = 1;
+        optional float timestamp = 2;
+        optional serviceAppMetadata metadata = 3;
+        optional serviceAppDataBaseInfo db_info = 4;
       }
 
 
@@ -315,26 +316,26 @@ export const grpcSchema = ({
 
 
       message in_range_string {
-        required string min = 1;
-        required string max = 2;
+        optional string min = 1;
+        optional string max = 2;
       }
 
       message in_range_float {
-        required float min = 1;
-        required float max = 2;
+        optional float min = 1;
+        optional float max = 2;
       }
 
       message st_radius {
-        required float long = 1;
-        required float lat = 2;
-        required float meters = 3;
+        optional float long = 1;
+        optional float lat = 2;
+        optional float meters = 3;
       }
 
       message st_bbox {
-        required float xMin = 1;
-        required float yMin = 2;
-        required float xMax = 3;
-        required float yMax = 4;
+        optional float xMin = 1;
+        optional float yMin = 2;
+        optional float xMax = 3;
+        optional float yMax = 4;
       }
 
       message inputContext {
@@ -354,8 +355,8 @@ export const grpcSchema = ({
       }
 
       message servicePointGeometry {
-        required string type = 1;
-        required string coordinates = 2;
+        optional string type = 1;
+        optional string coordinates = 2;
       }
 
       ${items.join(NEW_LINE)}
