@@ -71,7 +71,9 @@ export const prepare = async ({
       return (
         fields.includes(key) &&
         value.toString().length &&
-        value.toString().match(REGEX_LEGAL_SDL).length > 1
+        // more than one run of legal characters (e.g. "bad-name"), or none at
+        // all (e.g. "-": match() returns null, which used to crash here)
+        (value.toString().match(REGEX_LEGAL_SDL) || []).length !== 1
       );
     }).length > 0;
 

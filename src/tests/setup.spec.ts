@@ -75,6 +75,12 @@ describe("setup", () => {
     expect(error.message).to.equal("process.exit(1)");
   });
 
+  it("refuses names made only of unsupported characters", async () => {
+    await db.raw('create table "-" (id integer primary key)');
+    const error = await startup().catch((e) => e);
+    expect(error.message).to.equal("process.exit(1)");
+  });
+
   it("refuses complex resources that reference missing resources", async () => {
     const error = await startup({
       complexResources: [
