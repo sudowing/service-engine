@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "lint:eslint": "eslint src",
     "lint:eslint:fix": "eslint src --fix",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test:dialects": "SE_TEST_DIALECTS=all mocha"
   },
   "repository": {
     "type": "git",
@@ -69,8 +70,12 @@
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "mocha": "^12.0.3",
+    "mysql2": "^3.24.6",
+    "oracledb": "^26.0.0",
+    "pg": "^8.23.1",
     "prettier": "^3.10.1",
     "sinon": "^22.1.0",
+    "tedious": "^20.4.3",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
