@@ -196,18 +196,19 @@ export const serviceView =
       };
     }
 
-    if ([null, undefined].includes(output)) {
-      ctx.status = HTTP_STATUS.NOT_FOUND;
-      return;
-    }
-
-    // not all dialects return data. for those that dont -- send 204 & NOBODY
-
+    // not all dialects return data. for those that dont -- send 204 & NOBODY.
+    // checked before the empty-output 404: some drivers (oracledb) report an
+    // empty result for a successful single-record insert
     if (
       !supportsReturn &&
       [cnst.CREATE.toLowerCase(), cnst.UPDATE.toLowerCase()].includes(operation)
     ) {
       ctx.status = HTTP_STATUS.NO_CONTENT;
+      return;
+    }
+
+    if ([null, undefined].includes(output)) {
+      ctx.status = HTTP_STATUS.NOT_FOUND;
       return;
     }
 

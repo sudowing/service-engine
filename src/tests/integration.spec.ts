@@ -264,6 +264,17 @@ function integrationSuite(dialect: TDialect) {
         (await rest("GET", `/service/${P}users/record?id=99`)).status
       ).to.equal(404);
 
+      // single record (oracle answered 404 here before O3)
+      const single = await rest("POST", `/service/${P}users`, {
+        body: { id: 11, handle: "single" },
+      });
+      expect(single.status).to.equal(returning ? 200 : 204);
+      if (returning) expect(single.json.handle).to.equal("single");
+      expect(
+        (await rest("GET", `/service/${P}users/record?id=11`)).json.handle
+      ).to.equal("single");
+      await rest("DELETE", `/service/${P}users/record?id=11`);
+
       const create = await rest("POST", `/service/${P}users`, {
         body: [{ id: 10, handle: "x" }],
       });
