@@ -309,15 +309,11 @@ export const gqlSchema = async ({
         type serviceAppDataBaseInfo {
           dialect: String
           version: String
+          pageLimit: Float
         }
 
         type NonReturningSuccessResponseData {
           success: Boolean
-        }
-
-        type serviceAppDataBaseInfo {
-          dialect: String
-          version: String
         }
 
         type NonReturningSuccessResponse {

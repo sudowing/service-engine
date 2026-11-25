@@ -378,6 +378,18 @@ function integrationSuite(dialect: TDialect) {
   });
 
   describe("GraphQL", () => {
+    it("declares each service type once and exposes the page limit", async () => {
+      const sdl = (await http("GET", "/schema")).text;
+      expect(sdl.match(/type serviceAppDataBaseInfo \{/g)).to.have.length(1);
+      const { json } = await gql(
+        `{ service_healthz { db_info { dialect pageLimit } } }`
+      );
+      expect(json.data.service_healthz.db_info).to.deep.equal({
+        dialect,
+        pageLimit: 50,
+      });
+    });
+
     it("serves service_healthz and searches with count", async () => {
       const { json } = await gql(
         `{ service_healthz { metadata { appName } } Search${N}Users(payload: { in: { id: [1, 2] } }, context: { orderBy: "id:desc" }, options: { count: true }) { data { id handle } count sql } }`
