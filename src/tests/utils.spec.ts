@@ -437,6 +437,19 @@ describe("utils", () => {
       });
     });
 
+    it("joins in/not_in arrays with the request separator", () => {
+      expect(
+        utils.gqlParsePayload(
+          { in: { a: [1, 2] }, not_in: { b: ["x", "y"] } },
+          ";"
+        )
+      ).to.deep.equal({ "a.in": "1;2", "b.not_in": "x;y" });
+      expect(utils.parseGraphQLInput("a", "in", [1, 2])).to.deep.equal([
+        "a.in",
+        "1,2",
+      ]);
+    });
+
     it("stringValues joins array values with the separator", () => {
       expect(utils.stringValues("|")({ a: [1, 2], b: "x" })).to.deep.equal({
         a: "1|2",

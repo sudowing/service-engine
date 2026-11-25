@@ -1226,7 +1226,16 @@ export const modularMigration = (dirname, filename) => {
   };
 };
 
-export const parseGraphQLInput = (field, op, value) => {
+/**
+ * @description Maps one GraphQL / gRPC search input (operator -> field ->
+ * value) to its REST `field.operator` form. Multi-value inputs are joined
+ * with the request's separator, which the search parser splits on.
+ * @param {string} field
+ * @param {string} op
+ * @param {*} value
+ * @param {string} [separator=","]
+ */
+export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
   if (op === "geo") {
     const [_op, ..._field] = field.split("_");
     const _value =
@@ -1239,17 +1248,17 @@ export const parseGraphQLInput = (field, op, value) => {
   } else if (["not_range", "range"].includes(op)) {
     return [`${field}.${op}`, [value.min, value.max]];
   } else if (["not_in", "in"].includes(op)) {
-    return [`${field}.${op}`, value.join(",")];
+    return [`${field}.${op}`, value.join(separator)];
   }
 
   return [`${field}.${op}`, value];
 };
 
-export const gqlParsePayload = (userQuery: object) => {
+export const gqlParsePayload = (userQuery: object, separator?: string) => {
   return Object.fromEntries(
     Object.entries(userQuery).flatMap(([op, values]) =>
       Object.entries(values).map(([field, value]) =>
-        parseGraphQLInput(field, op, value)
+        parseGraphQLInput(field, op, value, separator || cnst.COMMA)
       )
     )
   );

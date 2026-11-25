@@ -68,7 +68,7 @@ export const grpcMethodGenerator =
         operation === "update"
           ? { ...payload, ...keys }
           : operation === "search"
-            ? gqlParsePayload(payload)
+            ? gqlParsePayload(payload, context.separator)
             : payload,
       context,
       requestId: reqId,

@@ -413,6 +413,16 @@ function integrationSuite(dialect: TDialect) {
     });
 
     it("accepts context.separator and the deprecated context.seperator", async () => {
+      for (const key of ["separator", "seperator"]) {
+        // `in` arrays were joined with "," regardless of the separator (O5)
+        const list = await gql(
+          `{ Search${N}Users(payload: { in: { id: [1, 3] } }, context: { ${key}: ";", orderBy: "id" }) { data { id } } }`
+        );
+        expect(list.json.errors, key).to.equal(undefined);
+        expect(ids(list.json.data[`Search${N}Users`].data), key).to.deep.equal([
+          1, 3,
+        ]);
+      }
       // range values are joined & split with the request separator
       for (const key of ["separator", "seperator"]) {
         const { json } = await gql(
@@ -523,7 +533,7 @@ function integrationSuite(dialect: TDialect) {
       // old .proto send the same field number
       const search = await rpc(`Search${N}Users`, {
         payload: { in: { id: [1, 3] } },
-        context: { separator: ",", orderBy: "id", fields: "id" },
+        context: { separator: ";", orderBy: "id", fields: "id" },
         options: { count: true },
       });
       expect(ids(search.data)).to.deep.equal([1, 3]);
