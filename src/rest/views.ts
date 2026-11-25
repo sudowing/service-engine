@@ -98,6 +98,9 @@ export const serviceView =
       : resourcesMap[resource][operation]({ ...payload });
     const serviceResponse = await asyncServiceResponse; // validation is now async!
 
+    // do not report success (204) or try to get a count if the db call fails
+    let dbCallSuccessful = true;
+
     // insert db, components
     if (serviceResponse.result) {
       const sqlString = serviceResponse.result.sql.toString();
@@ -108,7 +111,6 @@ export const serviceView =
       }
 
       if (category === "service") {
-        let dbCallSuccessful = true; // do not try to get count if db call fails
         try {
           const _records = await serviceResponse.result.sql;
           records = resourcesMap[resource].transformRecords(_records);
@@ -200,6 +202,7 @@ export const serviceView =
     // checked before the empty-output 404: some drivers (oracledb) report an
     // empty result for a successful single-record insert
     if (
+      dbCallSuccessful &&
       !supportsReturn &&
       [cnst.CREATE.toLowerCase(), cnst.UPDATE.toLowerCase()].includes(operation)
     ) {

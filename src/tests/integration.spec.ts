@@ -293,6 +293,17 @@ function integrationSuite(dialect: TDialect) {
       expect(Number(remove.json.count)).to.equal(1);
     });
 
+    it("reports database failures on create as 500, never as success", async () => {
+      // duplicate primary key: every dialect rejects the insert
+      const duplicate = await rest("POST", `/service/${P}users`, {
+        body: { id: 1, handle: "duplicate" },
+      });
+      expect(duplicate.status).to.equal(500);
+      expect(
+        (await rest("GET", `/service/${P}users/record?id=1`)).json.handle
+      ).to.equal("alpha");
+    });
+
     it("validates create payloads and request bodies", async () => {
       const invalid = await rest("POST", `/service/${P}users`, {
         body: { id: "x" },
