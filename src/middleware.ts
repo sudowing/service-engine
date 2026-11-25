@@ -1,6 +1,8 @@
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "node:crypto";
+
+import type { Context, Next } from "koa";
+
 import { HEADER_REQUEST_ID } from "./const";
-import * as Joi from "joi";
 
 /**
  * @description This middleware adds a UUID to each request and generates a log statement for each service all (for REST and GraphQL)
@@ -8,9 +10,9 @@ import * as Joi from "joi";
  */
 export const prepRequestForService =
   (logger) =>
-  async (ctx: Joi.Context, next: () => Promise<unknown>): Promise<void> => {
+  async (ctx: Context, next: Next): Promise<void> => {
     // assign request uuid & set in state for logs and response header
-    const reqId = uuidv4();
+    const reqId = randomUUID();
     ctx.response.set(HEADER_REQUEST_ID, reqId);
     ctx.state = { reqId };
 

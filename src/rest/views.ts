@@ -1,6 +1,4 @@
-import { parse as parseURL } from "url";
-
-import * as HTTP_STATUS from "http-status";
+import { status as HTTP_STATUS } from "http-status";
 
 import * as cnst from "../const";
 import { genCountQuery } from "../database";
@@ -9,8 +7,8 @@ import { callComplexResource, permitted } from "../utils";
 
 const j = JSON.stringify; // convience
 
-const uniqueResource = (tail: string, url: string) =>
-  parseURL(url, true).pathname.endsWith(tail);
+const uniqueResource = (tail: string, pathname: string) =>
+  pathname.endsWith(tail);
 
 // can maybe add prefix to fn signature and use to parse out subquery payload
 const seperateQueryAndContext = (input) =>
@@ -41,7 +39,7 @@ export const serviceView =
     const { category, resource } = ctx.params;
     const method = ctx.method;
     const url = ctx.request.url;
-    const record = uniqueResource("/record", url);
+    const record = uniqueResource("/record", ctx.path);
 
     const operation = operations.get(j({ method, record }));
 
@@ -53,7 +51,7 @@ export const serviceView =
       !operations.has(j({ method, record })) ||
       !permit ||
       !resourcesMap.hasOwnProperty(resource) ||
-      uniqueResource("/record/", url) // no trailing slash
+      uniqueResource("/record/", ctx.path) // no trailing slash
     ) {
       ctx.response.status = HTTP_STATUS.NOT_FOUND;
       ctx.response.body = cnst.SERVICE_RESOURCE_NOT_FOUND_BODY;

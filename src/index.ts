@@ -3,9 +3,9 @@ import { ApolloServer } from "apollo-server-koa";
 import { createLogger } from "bunyan";
 import knexPostgis from "knex-postgis";
 import Koa from "koa";
-import bodyParser from "koa-bodyparser";
+import { bodyParser } from "@koa/bodyparser";
 import compress from "koa-compress";
-import * as HTTP_STATUS from "http-status";
+import { status as HTTP_STATUS } from "http-status";
 
 import {
   DEFAULT_PAGINATION_LIMIT,
@@ -111,7 +111,18 @@ export const ignite = async ({
     .use(cors())
     .use(
       bodyParser({
-        onerror(err, ctx) {
+        // koa-bodyparser@4 assigned `ctx.request.body = {}` for every method;
+        // REST DELETE (and debug routes) read the body, so keep parsing them all
+        parsedMethods: [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "GET",
+          "HEAD",
+          "OPTIONS",
+        ],
+        onError(err, ctx) {
           // want to log the error
           const message = "body parse error";
 
@@ -123,9 +134,8 @@ export const ignite = async ({
             error: err,
           };
 
-          // TODO: figure out why this response isn't stopping the processing of the request
-
-          ctx.throw("body parse error", 422);
+          // ctx.throw replaces the body set above with the plaintext message
+          ctx.throw(HTTP_STATUS.UNPROCESSABLE_ENTITY, message);
         },
       })
     )
@@ -137,7 +147,7 @@ export const ignite = async ({
     .use(serviceRouter.allowedMethods());
 
   apolloServer.applyMiddleware({
-    app: App,
+    app: App as any, // apollo-server-koa@2 is typed against koa@2
     path: `/${metadata.appName}/graphql/`,
   });
 

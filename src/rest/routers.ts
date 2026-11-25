@@ -111,7 +111,7 @@ export const serviceRouters = async ({
   });
 
   appRouter.get("/db_resources", async (ctx) => {
-    const { resource } = ctx.request.query; // little helper functionality to speed debugging
+    const resource = ctx.request.query.resource as string; // little helper functionality to speed debugging
     ctx.response.body =
       resource && dbResources[resource]
         ? { [resource]: dbResources[resource] }
