@@ -426,6 +426,20 @@ function integrationSuite(dialect: TDialect) {
       }
     });
 
+    it("returns database failures as GraphQL errors", async () => {
+      // duplicate primary key: every dialect rejects the insert
+      const { status, json } = await gql(
+        `mutation { Create${N}Users(payload: [{ id: 1, handle: "duplicate" }]) { data { ${returning ? "handle" : "success"} } } }`
+      );
+      expect(status).to.equal(200);
+      expect(json.errors).to.have.length(1);
+      expect(json.errors[0].path).to.deep.equal([`Create${N}Users`]);
+      expect(json.errors[0].extensions.reqId).to.be.a("string");
+      expect(json.errors[0].extensions.detail.result).to.not.have.property(
+        "sql"
+      );
+    });
+
     it("keeps the apollo-server@2 error shape", async () => {
       const { status, json } = await gql(
         `{ Search${N}Users(context: { orderBy: "nope" }) { data { id } } }`

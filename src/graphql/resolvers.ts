@@ -164,8 +164,16 @@ export const makeServiceResolver =
 
         // if single record searched and not returned -- 404
         // if ([null, undefined].includes(output)) {
-      } catch {
-        // log error && // not a user input error
+      } catch (err) {
+        // a failed db call leaves the live knex query on the response; it is
+        // circular and broke serialization (HTTP 500 instead of this error)
+        if (serviceResponse.result) {
+          delete serviceResponse.result.sql;
+        }
+        resource.logger.error(
+          { reqId, resource: resource.name, operation, err },
+          "graphql resolver error"
+        );
         throw userInputError("cnst.INTERNAL_SERVER_ERROR", {
           detail: serviceResponse,
           reqId,
