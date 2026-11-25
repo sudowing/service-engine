@@ -1,0 +1,2881 @@
+{
+  "postgres": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "\"char\"": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "* float": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "double"
+    },
+    "bigint": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "string"
+    },
+    "bigserial": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "uint64"
+    },
+    "bit varying(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bit(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "boolean": {
+      "joi": {
+        "type": "boolean",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Boolean",
+      "proto": "bool"
+    },
+    "box": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-box"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "bytea": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "char(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":25}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":3}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "cidr": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "circle": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-circle"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "date": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "daterange": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "double precision": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Box)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-box"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-box"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Circle)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-circle"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-circle"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Line)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Lseg)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-lseg"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-lseg"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(MultiLineString)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(MultiPolygon)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Path)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-path"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-path"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Point)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-point"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-point"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Polygon)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "inet": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int2": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "sint32"
+    },
+    "int4": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "sint32"
+    },
+    "int4range": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "string"
+    },
+    "int8": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "sint32"
+    },
+    "int8range": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "string"
+    },
+    "integer": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "interval": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "json": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "json"
+        ]
+      },
+      "graphql": "String",
+      "proto": "google.protobuf.Struct"
+    },
+    "jsonb": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "json"
+        ]
+      },
+      "graphql": "String",
+      "proto": "google.protobuf.Struct"
+    },
+    "jsonpath": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "json"
+        ]
+      },
+      "graphql": "String",
+      "proto": "google.protobuf.Struct"
+    },
+    "line": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "lseg": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-lseg"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "macaddr": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "money": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "money || bigint in js": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "name": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":4}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "numeric": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "numrange": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "double"
+    },
+    "oid": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "path": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-path"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "pg_lsn": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "point": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-point"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "polygon": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "real": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regclass": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regconfig": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regdictionary": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regnamespace": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regoper": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regoperator": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regproc": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regprocedure": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regrole": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "regtype": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "serial": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "smallint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "smallserial": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "string": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "text": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "time": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp without time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tsrange": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tstzrange": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "uuid": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":10}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(n)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "xml": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    }
+  },
+  "redshift": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bigint": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bool": {
+      "joi": {
+        "type": "boolean",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Boolean",
+      "proto": "bool"
+    },
+    "boolean": {
+      "joi": {
+        "type": "boolean",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Boolean",
+      "proto": "bool"
+    },
+    "bpchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "char": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "date": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "double precision": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "float": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "float4": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "float8": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int2": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int4": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int8": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "integer": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "nchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "numeric": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nvarchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "real": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "string"
+    },
+    "smallint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "text": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp without time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    }
+  },
+  "mysql": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bit": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometrycollection": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "int": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "integer": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "json": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "json"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "jsonb": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "json"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "linestring": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "mediumint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "multilinestring": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-line"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "multipoint": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-point"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "multipolygon": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "point": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-point"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "polygon": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": [
+          "geoquery",
+          "geoquery-polygon"
+        ]
+      },
+      "graphql": "JSONB",
+      "proto": "google.protobuf.Struct"
+    },
+    "smallint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "year": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    }
+  },
+  "mssql": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "Binary strings": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bigint": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "binary": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bit": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "char": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "cursor": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "date": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "datetime": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "datetime2": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "datetimeoffset": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "float": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "hierarchyid": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "image": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "money": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "ntext": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "numeric": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nvarchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "real": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "string"
+    },
+    "rowversion": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "smalldatetime": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "smallint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "smallmoney": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "sql_variant": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "table": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "text": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "time": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "uniqueidentifier": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varbinary": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "xml": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    }
+  },
+  "oracle": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "FLOAT": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "sint32"
+    },
+    "NUMBER": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "sint32"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    }
+  },
+  "sqlite3": {
+    "": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "bigint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "blob": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "boolean": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "character varying(25)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":25}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "character(3)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":3}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "clob": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "date": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "datetime": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "decimal(10,2)": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "double": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "double precision": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "float": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "geometry(Box,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Circle,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(LineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Lseg,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiLineString,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(MultiPolygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Path,0)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Point,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "geometry(Polygon,4326)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int(11)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "int2": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "int8": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "integer": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "mediumint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "nchar(4)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":4}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "numeric": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "real": {
+      "joi": {
+        "type": "number",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "smallint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "some_custom_type": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "text": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "timestamp(6) with time zone": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "tinyint": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "tinyint(1)": {
+      "joi": {
+        "type": "string",
+        "rules": [],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    },
+    "unsigned big int": {
+      "joi": {
+        "type": "number",
+        "rules": [
+          "integer"
+        ],
+        "invalid": []
+      },
+      "graphql": "Float",
+      "proto": "uint32"
+    },
+    "varchar(10)": {
+      "joi": {
+        "type": "string",
+        "rules": [
+          "max{\"limit\":10}"
+        ],
+        "invalid": []
+      },
+      "graphql": "String",
+      "proto": "string"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "spec": [".test-build/tests/**/*.spec.js"],
+  "timeout": 25000,
+  "exit": true
+}

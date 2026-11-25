@@ -11,7 +11,7 @@
     "lint:prettier": "prettier --check 'src/**/*.ts'",
     "lint:prettier:fix": "prettier --write 'src/**/*.ts'",
     "test": "mocha",
-    "test:coverage": "c8 mocha",
+    "test:coverage": "rm -rf .test-build && tsc --outDir .test-build && c8 mocha --config .mocharc.coverage.json",
     "bake": "npm run lint:fix && npm run typecheck && npm run test && npm run build",
     "typecheck": "tsc --noEmit",
     "lint:eslint": "eslint src",

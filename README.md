@@ -688,12 +688,25 @@ npm run lint          # prettier --check + eslint
 npm run lint:fix      # prettier --write + eslint --fix
 npm run typecheck     # tsc --noEmit (includes tests)
 npm test              # mocha + tsx: unit tests and the sqlite integration suite
-npm run test:coverage # same, with c8 coverage (./coverage)
+npm run test:dialects # same, plus the integration suite on every dialect (see below)
+npm run test:coverage # c8 coverage of the tsc-compiled tests; fails below 90%
 npm run build         # tsc -> ./lib (tests excluded)
 npm run bake          # lint:fix, typecheck, test, build
 ```
 
-`src/tests/integration.spec.ts` boots `ignite()` against a seeded sqlite database and exercises the REST, GraphQL & gRPC interfaces end to end. `src/tests/database.spec.ts` pins the SQL generated for each supported dialect (including the PostGIS geo operations), so it does not need a running database.
+`src/tests/integration.spec.ts` boots `ignite()` against a seeded database and exercises the REST, GraphQL & gRPC interfaces end to end. `src/tests/database.spec.ts` pins the SQL generated for each supported dialect (including the PostGIS geo operations) and `src/tests/dialects.spec.ts` pins every database type mapping, so neither needs a running database.
+
+### Testing every dialect
+
+sqlite3 always runs. Postgres (with PostGIS), Redshift, MySQL, SQL Server and Oracle run against local containers:
+
+```sh
+./scripts/test-databases.sh up    # Apple `container` (brew install container) or Docker
+npm run test:dialects             # or SE_TEST_DIALECTS=pg,mysql2 npm test
+./scripts/test-databases.sh down
+```
+
+There is no local Redshift; the Redshift dialect (its `pg_catalog` survey query and knex's redshift compiler) is exercised against Postgres. Connections can be pointed elsewhere with `SE_TEST_<DIALECT>_HOST|PORT|USER|PASSWORD|DATABASE` (see `src/tests/fixtures/databases.ts`).
 
 ## <a id="development-notes_npm-link"></a>NPM Link
 

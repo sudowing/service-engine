@@ -1,6 +1,13 @@
-// import * as sinon from "chai";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect } from "chai";
+import Joi from "joi";
 import "mocha";
+import sinon from "sinon";
+
+import * as cnst from "../const";
 
 import * as utils from "../utils";
 
@@ -294,6 +301,265 @@ describe("utils", () => {
         mocks.exampleParsedSearchQuery.components,
         components
       );
+    });
+  });
+
+  describe("validate helpers", () => {
+    it("derive operation specific validators", async () => {
+      const original = mocks.testKeyedTable;
+      for (const op of ["create", "read", "update", "delete"]) {
+        expect(Joi.isSchema(utils.validate[op](original)), op).to.equal(true);
+      }
+      expect(utils.validate.search(original)).to.equal(original);
+      // read requires every key component
+      const error = await utils.validate
+        .read(original)
+        .validateAsync({ mike: "x" })
+        .catch((e) => e);
+      expect(error.message).to.contain('"alpha" is required');
+    });
+
+    it("joiKeyComponent / joiRequired", () => {
+      const keyed = utils.joiKeyComponent(Joi.number(), true);
+      expect(
+        (keyed as any)._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
+      ).to.equal(true);
+      const plain = Joi.string();
+      expect(utils.joiKeyComponent(plain, false)).to.equal(plain);
+      expect(utils.joiRequired(plain, true)).to.equal(plain);
+    });
+  });
+
+  describe("payload & naming helpers", () => {
+    it("removeContextKeys drops context keys from a payload", () => {
+      expect(
+        utils.removeContextKeys({ page: 1, limit: 2 }, { page: 3, a: 1 })
+      ).to.deep.equal({ a: 1 });
+    });
+
+    it("nameRestEndpointGetRecords builds resource & record paths", () => {
+      expect(utils.nameRestEndpointGetRecords("users")).to.deep.equal({
+        resourceEndpoint: "/service/users",
+        uniqueEndpoint: "/service/users/record",
+      });
+      expect(
+        utils.nameRestEndpointGetRecords("users", "debug").uniqueEndpoint
+      ).to.equal("/debug/users/record");
+    });
+
+    it("transformNameforResolver namespaces complex resources", () => {
+      expect(utils.transformNameforResolver("public_users")).to.equal(
+        "PublicUsers"
+      );
+      expect(utils.transformNameforResolver("public_a:public_b_c")).to.equal(
+        "PublicA_subquery_PublicBC"
+      );
+      expect(utils.getFirstIfSeperated("a:b")).to.equal("a");
+      expect(utils.getFirstIfSeperated("a")).to.equal("a");
+    });
+
+    it("contextTransformer parses REST context values", () => {
+      expect(utils.contextTransformer("seperator", "|")).to.equal("|");
+      expect(utils.contextTransformer("fields", "a,b")).to.deep.equal([
+        "a",
+        "b",
+      ]);
+      expect(utils.contextTransformer("orderBy", "a:desc,b")).to.deep.equal([
+        { column: "a", order: "desc" },
+        { column: "b", order: "asc" },
+      ]);
+      expect(utils.contextTransformer("distinct", "false")).to.equal(false);
+      expect(utils.contextTransformer("page", "3")).to.equal(3);
+      expect(utils.contextTransformer("notWhere", "")).to.equal(true);
+      expect(utils.contextTransformer("unknown", "x")).to.equal(false);
+    });
+
+    it("parseGraphQLInput / gqlParsePayload map GraphQL & gRPC search input", () => {
+      expect(
+        utils.gqlParsePayload({
+          equal: { a: 1 },
+          in: { b: [1, 2] },
+          not_range: { c: { min: 1, max: 5 } },
+          geo: {
+            radius_pt: { long: 1, lat: 2, meters: 3 },
+            bbox_area: { xMin: 1, yMin: 2, xMax: 3, yMax: 4 },
+            polygon_area: "POLYGON((0 0,1 1,1 0,0 0))",
+          },
+        })
+      ).to.deep.equal({
+        "a.equal": 1,
+        "b.in": "1,2",
+        "c.not_range": [1, 5],
+        "pt.geo_radius": [1, 2, 3],
+        "area.geo_bbox": [1, 2, 3, 4],
+        "area.geo_polygon": ["POLYGON((0 0,1 1,1 0,0 0))"],
+      });
+    });
+
+    it("stringValues joins array values with the separator", () => {
+      expect(utils.stringValues("|")({ a: [1, 2], b: "x" })).to.deep.equal({
+        a: "1|2",
+        b: "x",
+      });
+      expect(utils.stringValues(undefined)({ a: [1, 2] })).to.deep.equal({
+        a: "1,2",
+      });
+      expect(utils.stringValues(",")(undefined)).to.deep.equal({});
+    });
+
+    it("wktToGeoJSON converts hex WKB and passes nulls through", () => {
+      expect(
+        utils.wktToGeoJSON("0101000000000000000000F03F0000000000000040")
+      ).to.deep.equal({ type: "Point", coordinates: [1, 2] });
+      expect(utils.wktToGeoJSON(null)).to.equal(null);
+    });
+  });
+
+  describe("permissions", () => {
+    it("permit() chains bitwise CRUD flags", () => {
+      expect(utils.permit().get()).to.equal(0);
+      expect(utils.permit().create().get()).to.equal(cnst.PERMIT_CREATE);
+      expect(utils.permit().read().update().get()).to.equal(
+        cnst.PERMIT_READ | cnst.PERMIT_UPDATE
+      );
+      expect(utils.permit().delete().get()).to.equal(cnst.PERMIT_DELETE);
+      expect(utils.permit().crud().get()).to.equal(cnst.PERMIT_CRUD);
+      expect(utils.permit().crud().none().get()).to.equal(0);
+    });
+
+    it("permitted() prefers resource permissions over system permissions", () => {
+      const allow = utils.permitted({
+        systemPermissions: cnst.PERMIT_CRUD,
+        resourcePermissions: utils.extractPermissions({
+          ro: utils.permit().read(),
+          none: utils.permit().none(),
+        }),
+      });
+      expect(allow("ro", "search")).to.equal(true);
+      expect(allow("ro", "create")).to.equal(false);
+      expect(allow("none", "read")).to.equal(false);
+      expect(allow("other", "delete")).to.equal(true);
+      expect(allow("other", "bogus")).to.equal(false);
+    });
+
+    it("supportsReturnOnCreateAndUpdate only for pg & mssql", () => {
+      expect(
+        ["pg", "mssql", "mysql2", "sqlite3", "oracledb", "redshift"].filter(
+          utils.supportsReturnOnCreateAndUpdate
+        )
+      ).to.deep.equal(["pg", "mssql"]);
+    });
+  });
+
+  describe("initPostProcessing", () => {
+    it("leaves non-mysql configs untouched", () => {
+      const config = { client: "pg" };
+      expect(utils.initPostProcessing(config)).to.equal(config);
+    });
+
+    it("unwraps mysql raw results (rows, fields) to rows", () => {
+      const { postProcessResponse } = utils.initPostProcessing({
+        client: "mysql2",
+      });
+      const rows = [{ a: 1 }];
+      expect(postProcessResponse([rows, [{ name: "a" }]], {})).to.equal(rows);
+      expect(postProcessResponse(rows, {})).to.equal(rows);
+      expect(postProcessResponse(3, {})).to.equal(3);
+    });
+  });
+
+  describe("protobuf struct encoding", () => {
+    it("encodes every JSON value kind", () => {
+      const when = new Date("2020-01-02T03:04:05.000Z");
+      expect(
+        utils.encodeStruct({
+          n: 1,
+          s: "x",
+          b: true,
+          z: null,
+          u: undefined,
+          d: when,
+          o: { k: "v" },
+          l: [1, "a"],
+        })
+      ).to.deep.equal({
+        fields: {
+          n: { numberValue: 1 },
+          s: { stringValue: "x" },
+          b: { boolValue: true },
+          z: { nullValue: null },
+          u: { nullValue: undefined },
+          d: { stringValue: "2020-01-02T03:04:05.000Z" },
+          o: { structValue: { fields: { k: { stringValue: "v" } } } },
+          l: {
+            listValue: {
+              values: [{ numberValue: 1 }, { stringValue: "a" }],
+            },
+          },
+        },
+      });
+      expect(utils.encodeStruct(null)).to.deep.equal({ fields: null });
+    });
+
+    it("rejects unsupported values", () => {
+      expect(() => utils.encodeStruct({ f: () => 1 })).to.throw(
+        "not supported"
+      );
+    });
+  });
+
+  describe("modular migrations", () => {
+    let dir: string;
+    before(() => {
+      dir = mkdtempSync(join(tmpdir(), "se-migrations-"));
+      for (const [direction, file, sql] of [
+        ["up", "002_second.sql", "create index i on t (a);"],
+        ["up", "001_first.sql", "create table t (a int);"],
+        ["down", "001_drop.sql", "drop table t;"],
+      ]) {
+        mkdirSync(join(dir, "sql", "abc123", direction), { recursive: true });
+        writeFileSync(join(dir, "sql", "abc123", direction, file), sql);
+      }
+      mkdirSync(join(dir, "sql", "empty", "up"), { recursive: true });
+    });
+    after(() => rmSync(dir, { recursive: true, force: true }));
+
+    it("genNextMigrationName builds timestamp_id_name", () => {
+      const date = new Date("2021-02-03T04:05:06.789Z");
+      expect(
+        utils.genNextMigrationName({
+          date,
+          id: "abc123",
+          args: ["Add", "Users"],
+        })
+      ).to.equal("20210203040506_abc123_add_users");
+      expect(
+        utils.genNextMigrationName({ date, id: "abc123", args: [] })
+      ).to.equal(`20210203040506_abc123_${cnst.DEFAULT_MIGRATION_SCRIPT_NAME}`);
+    });
+
+    it("modularMigration runs the sorted sql files for a migration id", () => {
+      const { up, down } = utils.modularMigration(
+        dir,
+        join(dir, "20210203040506_abc123_add_users.js")
+      );
+      const raw = sinon.stub().returnsThis();
+      const knex = { schema: { raw } };
+      up(knex);
+      expect(raw.args.map(([sql]) => sql)).to.deep.equal([
+        "create table t (a int);",
+        "create index i on t (a);",
+      ]);
+      raw.resetHistory();
+      down(knex);
+      expect(raw.args.map(([sql]) => sql)).to.deep.equal(["drop table t;"]);
+    });
+
+    it("migrations without sql files are a no-op", () => {
+      const { up } = utils.modularMigration(dir, join(dir, "1_empty_x.js"));
+      const knex = { schema: { raw: sinon.fake() } };
+      expect(up(knex)).to.equal(knex);
+      expect(knex.schema.raw.called).to.equal(false);
     });
   });
 });

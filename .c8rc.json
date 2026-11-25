@@ -1,14 +1,47 @@
 {
   "all": true,
-  "src": ["src"],
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/tests/**"],
-  "extension": [".ts"],
-  "reporter": ["text-summary", "html"],
+  "src": [
+    "src"
+  ],
+  "include": [
+    "src/**/*.ts",
+    ".test-build/**/*.js"
+  ],
+  "exclude": [
+    "src/tests/**",
+    ".test-build/tests/**",
+    "src/interfaces.ts",
+    ".test-build/interfaces.js"
+  ],
+  "extension": [
+    ".ts"
+  ],
+  "reporter": [
+    "text-summary",
+    "html"
+  ],
   "watermarks": {
-    "lines": [80, 90],
-    "functions": [80, 90],
-    "branches": [80, 90],
-    "statements": [80, 90]
-  }
+    "lines": [
+      80,
+      90
+    ],
+    "functions": [
+      80,
+      90
+    ],
+    "branches": [
+      80,
+      90
+    ],
+    "statements": [
+      80,
+      90
+    ]
+  },
+  "exclude-after-remap": true,
+  "check-coverage": true,
+  "lines": 90,
+  "statements": 90,
+  "functions": 90,
+  "branches": 90
 }

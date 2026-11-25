@@ -31,3 +31,6 @@ lib
 
 # written at runtime by ignite() (next to setup.js)
 service.proto
+
+# compiled tests for coverage runs
+.test-build
