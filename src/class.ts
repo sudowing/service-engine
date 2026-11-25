@@ -328,7 +328,8 @@ export class Resource implements ts.IClassResource {
 
     // GraphQL & gRPC send arrays for multi-value operations (in, range, ...);
     // normalize them to the REST string form before validation
-    const payload = util.stringValues(context.separator)(input.payload);
+    const { separator } = context;
+    const payload = util.stringValues(separator)(input.payload);
 
     if (subqueryContext) {
       for (const key of SUBQUERY_EXCLUDED_CONTEXT_KEYS) {
@@ -336,10 +337,12 @@ export class Resource implements ts.IClassResource {
       }
     }
 
+    // parse with the request separator even when it was stripped from a
+    // subquery's context above
     const { errors, components } = await this.meta.searchQueryParser(
       this.middlewareFn ? this.middlewareFn(payload) : payload,
       apiType,
-      context
+      { ...context, separator }
     );
     if (errors.length) {
       return reject(

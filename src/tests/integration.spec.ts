@@ -345,15 +345,18 @@ function integrationSuite(dialect: TDialect) {
         [1, 1],
         [1, 2],
       ]);
-      // the subquery context separator is accepted under both spellings
-      // (known 1.x issue: it is dropped before the subquery is parsed)
+      // the subquery context separator applies to the subquery payload,
+      // under both spellings (it was dropped before parsing: O6)
       for (const key of ["separator", "seperator"]) {
         const sub = await rest(
           "GET",
-          `/service/${P}i001_post_counts:${P}posts?>views.gte=1&]${key}=,&|orderBy=user_id`
+          `/service/${P}i001_post_counts:${P}posts?>views.in=10;5&]${key}=;&|orderBy=user_id`
         );
         expect(sub.status, key).to.equal(200);
-        expect(sub.json, key).to.have.length(2);
+        expect(
+          sub.json.map(({ user_id }) => Number(user_id)),
+          key
+        ).to.deep.equal([1, 2]);
       }
     });
 

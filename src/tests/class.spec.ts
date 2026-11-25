@@ -275,6 +275,19 @@ describe("class", () => {
       }
     });
 
+    it("parses subquery payloads with the subquery separator", async () => {
+      const resource = makeResource(db);
+      const response = await resource.search(
+        input({ "id.in": "1;3" }, { separator: ";" }),
+        { subqueryContext: true }
+      );
+      expect(response.errorType).to.equal(undefined);
+      expect(response.result.context).to.not.have.property("separator");
+      expect((await response.result.sql).map(({ id }) => id)).to.deep.equal([
+        1, 3,
+      ]);
+    });
+
     it("runs middleware over the normalized payload", async () => {
       const middlewareFn = sinon.fake((payload: any) => ({
         ...payload,
