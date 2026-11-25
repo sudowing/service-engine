@@ -194,7 +194,7 @@ Standardized API Requests are comprised of (among other things) a `payload` & `c
 		"limit": 30,
 		"orderBy": "handle,name_last:desc",
 		"fields": "id,handle,email,name_first",
-		"seperator": "|"
+		"separator": "|"
 	},
 }
 ```
@@ -234,9 +234,9 @@ offset 120
 
 ##### [Video Overview](https://youtu.be/698lXrclFIs)
 
-The example above uses three **operators** (`equal`, `in`, `like`), this Framework supports sixteen `operators`. The table below details each supported **operator**, how it's implemented in `REST`, if it will support multiple seperated values and if the operator has a fixed number of arguments.
+The example above uses three **operators** (`equal`, `in`, `like`), this Framework supports sixteen `operators`. The table below details each supported **operator**, how it's implemented in `REST`, if it will support multiple separated values and if the operator has a fixed number of arguments.
 
-|field.**`operator`**|sql operator|multiple seperated args|# of args|
+|field.**`operator`**|sql operator|multiple separated args|# of args|
 |---|:-:|:-:|:-:|
 |field|= (default)|false||
 |field.`equal`|=|false||
@@ -272,8 +272,8 @@ Below are all the supported `context` keys available for use within a query:
 |key|description|
 |---|:--|
 |fields|fields to return from the SQL query|
-|seperator|seperator used to seperator values submitted in request (default is `","`|
-|orderBy|fields to order results by. can accept multiple values seperated by `","`. Format: `field:desc` (`:asc` is default so you can omit)|
+|separator|character used to separate multiple values submitted in a request (default is `","`)|
+|orderBy|fields to order results by. can accept multiple values separated by `","`. Format: `field:desc` (`:asc` is default so you can omit)|
 |page|Pagination Page|
 |limit|Pagination Limit| (set for service in .env)
 |distinct|used to select distict records from a resultset. (any truthy value is respected)|
@@ -334,7 +334,7 @@ http://localhost:8080/sample-app-name/debug/${schema}_${table}/?|orderBy=uuid:de
 
 # service call for example given above in
 # Standardized Query = Payload + Context
-http://localhost:8080/sample-app-name/service/${schema}_${table}/?occupation=engineer&state.in=NJ|PA&handle.like=sudo%&|page=5&|limit=3&|orderBy=handle,name_last:desc&|fields=id,handle,email,name_first&|seperator=|
+http://localhost:8080/sample-app-name/service/${schema}_${table}/?occupation=engineer&state.in=NJ|PA&handle.like=sudo%&|page=5&|limit=3&|orderBy=handle,name_last:desc&|fields=id,handle,email,name_first&|separator=|
 ```
 
 # <a id="application-considerations"></a>Application Considerations

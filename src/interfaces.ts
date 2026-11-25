@@ -64,6 +64,8 @@ interface ISearchQueryError {
 
 export interface ISearchQueryContext {
   fields?: string[];
+  separator?: string;
+  /** @deprecated misspelled; accepted on input and normalized to `separator` */
   seperator?: string;
   notWhere?: string;
   statementContext?: string;

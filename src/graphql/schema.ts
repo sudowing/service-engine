@@ -2,10 +2,10 @@ import gql from "graphql-tag";
 
 import * as fs from "fs";
 
-import { COMPLEX_RESOLVER_SEPERATOR, NEW_LINE } from "../const";
+import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   transformNameforResolver,
   permitted,
 } from "../utils";
@@ -97,8 +97,8 @@ export const gqlTypes = ({
       }
     }
 
-    const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPERATOR)
-      ? ResourceName.split(COMPLEX_RESOLVER_SEPERATOR)[1]
+    const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPARATOR)
+      ? ResourceName.split(COMPLEX_RESOLVER_SEPARATOR)[1]
       : undefined;
     if (subResourceName) {
       schema[`input in_subquery_${subResourceName}`] = [
@@ -267,7 +267,7 @@ export const gqlSchema = async ({
   Resources.forEach(([name, Resource]: [string, IClassResource]) => {
     if (Resource.hasSubquery) {
       // append a record to `dbResources`
-      dbResources[name] = dbResources[getFirstIfSeperated(name)];
+      dbResources[name] = dbResources[getFirstIfSeparated(name)];
     }
   });
 
@@ -357,7 +357,8 @@ export const gqlSchema = async ({
         }
 
         input inputContext {
-          seperator: String
+          separator: String
+          seperator: String @deprecated(reason: "misspelled; use separator")
           notWhere: Boolean
           statementContext: String
           orderBy: String

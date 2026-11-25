@@ -11,7 +11,7 @@ const uniqueResource = (tail: string, pathname: string) =>
   pathname.endsWith(tail);
 
 // can maybe add prefix to fn signature and use to parse out subquery payload
-const seperateQueryAndContext = (input) =>
+const separateQueryAndContext = (input) =>
   Object.entries(input).reduce(
     (query, [key, value]) => {
       const info = key.startsWith(cnst.PIPE) ? query.context : query.payload;
@@ -64,7 +64,7 @@ export const serviceView =
       );
 
     // TODO: clean this mess up. can be much simplier I think
-    const input = seperateQueryAndContext(ctx.request.query);
+    const input = separateQueryAndContext(ctx.request.query);
 
     if (method !== "GET") {
       input.payload =

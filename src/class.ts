@@ -19,7 +19,7 @@ type TToQuery = (args: any) => Knex.QueryBuilder | Promise<any>;
  * complex resource.
  */
 const SUBQUERY_EXCLUDED_CONTEXT_KEYS = [
-  "seperator",
+  "separator",
   "orderBy",
   "distinct",
   "page",
@@ -248,7 +248,8 @@ export class Resource implements ts.IClassResource {
 
   /**
    * @description Parses the caller supplied context (fields, orderBy, page,
-   * ...) against this resource's validator. Always returns a fresh context;
+   * ...) against this resource's validator. Legacy key spellings
+   * (`seperator`) are accepted. Always returns a fresh context;
    * `errorType`/`error` are set when the context references unknown fields.
    * @param {ts.IParamsProcessBase} input
    * @returns {ts.IResourceContextParserResponse}
@@ -266,7 +267,7 @@ export class Resource implements ts.IClassResource {
 
     const { errors, context } = util.queryContextParser(
       this.validator,
-      input.context,
+      util.normalizeContextAliases(input.context),
       input.apiType
     );
     const rejection = errors.length
@@ -327,7 +328,7 @@ export class Resource implements ts.IClassResource {
 
     // GraphQL & gRPC send arrays for multi-value operations (in, range, ...);
     // normalize them to the REST string form before validation
-    const payload = util.stringValues(context.seperator)(input.payload);
+    const payload = util.stringValues(context.separator)(input.payload);
 
     if (subqueryContext) {
       for (const key of SUBQUERY_EXCLUDED_CONTEXT_KEYS) {

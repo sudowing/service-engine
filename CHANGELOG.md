@@ -33,6 +33,15 @@ category, request ids and log events are unchanged.
 - `Resource` (`class.ts`) rewritten. Same public surface; `search()` no
   longer replaces the caller's `input.payload`.
 - `uuid` replaced by `node:crypto` `randomUUID`.
+- The `separator` context option is now spelled correctly everywhere it is
+  documented: REST `|separator` / `]separator`, GraphQL
+  `inputContext.separator`, gRPC `inputContext.separator` (field 1), OpenAPI
+  and the README. The original `seperator` spelling is still accepted on
+  every interface (GraphQL keeps it as a `@deprecated` input field; gRPC
+  clients built from the old proto send the same field number). Debug
+  output shows the parsed context under `separator`. Exports keep their old
+  names as deprecated aliases (`SEPERATOR`, `PIPE_SEPERATOR`,
+  `COMPLEX_RESOLVER_SEPERATOR`, `getFirstIfSeperated`, `seperateByKeyPrefix`).
 
 ### Kept for compatibility
 - GraphQL errors still mirror custom extensions under

@@ -330,6 +330,46 @@ describe("utils", () => {
     });
   });
 
+  describe("separator spelling", () => {
+    it("normalizes the legacy `seperator` key to `separator`", () => {
+      expect(
+        utils.normalizeContextAliases({ seperator: "|", page: 2 })
+      ).to.deep.equal({ separator: "|", page: 2 });
+      // the canonical spelling wins when both are sent
+      expect(
+        utils.normalizeContextAliases({ seperator: "|", separator: ";" })
+      ).to.deep.equal({ separator: ";" });
+      const input = { seperator: "|" };
+      utils.normalizeContextAliases(input);
+      expect(input).to.deep.equal({ seperator: "|" });
+      expect(utils.normalizeContextAliases(undefined)).to.equal(undefined);
+    });
+
+    it("parses either spelling from REST context", () => {
+      for (const key of ["separator", "seperator"]) {
+        const { context, errors } = utils.queryContextParser(
+          mocks.testTable,
+          { [key]: "|" },
+          "REST"
+        );
+        expect(errors, key).to.deep.equal([]);
+        expect(context.separator, key).to.equal("|");
+        expect(context, key).to.not.have.property("seperator");
+      }
+    });
+
+    it("keeps the misspelled exports as aliases", () => {
+      expect(utils.getFirstIfSeperated).to.equal(utils.getFirstIfSeparated);
+      expect(utils.seperateByKeyPrefix).to.equal(utils.separateByKeyPrefix);
+      expect(cnst.COMPLEX_RESOLVER_SEPERATOR).to.equal(
+        cnst.COMPLEX_RESOLVER_SEPARATOR
+      );
+      expect(cnst.SEPARATOR).to.equal("separator");
+      expect(cnst.SEARCH_QUERY_CONTEXT).to.have.property("separator");
+      expect(cnst.SEARCH_QUERY_CONTEXT).to.not.have.property("seperator");
+    });
+  });
+
   describe("payload & naming helpers", () => {
     it("removeContextKeys drops context keys from a payload", () => {
       expect(
@@ -359,6 +399,7 @@ describe("utils", () => {
     });
 
     it("contextTransformer parses REST context values", () => {
+      expect(utils.contextTransformer("separator", "|")).to.equal("|");
       expect(utils.contextTransformer("seperator", "|")).to.equal("|");
       expect(utils.contextTransformer("fields", "a,b")).to.deep.equal([
         "a",

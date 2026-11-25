@@ -13,8 +13,9 @@ import {
   transformNameforResolver,
   permitted,
   genResourcesMap,
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   gqlParsePayload,
+  normalizeContextAliases,
 } from "../utils";
 
 import { encodeStruct } from "../utils";
@@ -48,7 +49,8 @@ export const grpcMethodGenerator =
       ? { ...DEFAULT_INPUT(), payload: args }
       : { ...DEFAULT_INPUT(), ...args };
 
-    const { payload, context, options, keys, subquery } = input;
+    const { payload, options, keys, subquery } = input;
+    const context = normalizeContextAliases(input.context);
 
     context.fields = context.fields
       ? contextTransformer("fields", context.fields)
@@ -117,10 +119,10 @@ export const grpcMethodGenerator =
         if (operation === "search" && options.count) {
           // later could apply to update & delete
 
-          const { seperator, notWhere, statementContext, distinct, fields } =
+          const { separator, notWhere, statementContext, distinct, fields } =
             query.context;
           query.context = {
-            seperator,
+            separator,
             notWhere,
             statementContext,
             distinct,
@@ -295,7 +297,7 @@ export const grpcMethodFactory = ({
       [`Delete${ResourceName}`]: resolver("delete"),
     };
 
-    const keys = Object.values(dbResources[getFirstIfSeperated(name)]).filter(
+    const keys = Object.values(dbResources[getFirstIfSeparated(name)]).filter(
       (item: any) => item.primarykey
     );
 

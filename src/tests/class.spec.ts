@@ -261,6 +261,20 @@ describe("class", () => {
       );
     });
 
+    it("accepts `separator` and the legacy `seperator` spelling", async () => {
+      const resource = makeResource(db);
+      for (const key of ["separator", "seperator"]) {
+        const response = await resource.search(
+          input({ "id.in": "1|3" }, { [key]: "|", fields: "id" })
+        );
+        expect(response.result.context.separator, key).to.equal("|");
+        expect(
+          (await response.result.sql).map(({ id }) => id),
+          key
+        ).to.deep.equal([1, 3]);
+      }
+    });
+
     it("runs middleware over the normalized payload", async () => {
       const middlewareFn = sinon.fake((payload: any) => ({
         ...payload,

@@ -9,6 +9,7 @@ import {
   callComplexResource,
   extractSelectedFields,
   gqlParsePayload,
+  normalizeContextAliases,
 } from "../utils";
 
 const apiType = "GRAPHQL";
@@ -32,7 +33,8 @@ export const makeServiceResolver =
     };
 
     const input = { ...defaultInput, ...args };
-    const { payload, context, options, keys, subquery } = input;
+    const { payload, options, keys, subquery } = input;
+    const context = normalizeContextAliases(input.context);
 
     const selected = extractSelectedFields(info);
     const { props } = selected;
@@ -122,14 +124,14 @@ export const makeServiceResolver =
           // later could apply to update & delete
 
           const {
-            seperator,
+            separator,
             notWhere,
             statementContext,
             distinct,
             fields: _fields,
           } = query.context;
           query.context = {
-            seperator,
+            separator,
             notWhere,
             statementContext,
             distinct,

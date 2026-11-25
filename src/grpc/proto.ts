@@ -1,8 +1,8 @@
-import { COMPLEX_RESOLVER_SEPERATOR, NEW_LINE } from "../const";
+import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
   appendIndex,
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   transformNameforResolver,
   permitted,
   appendSemicolon,
@@ -138,8 +138,8 @@ export const grpcTypes = ({
         `optional serviceInputOptions options`,
       ];
 
-      const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPERATOR)
-        ? ResourceName.split(COMPLEX_RESOLVER_SEPERATOR)[1]
+      const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPARATOR)
+        ? ResourceName.split(COMPLEX_RESOLVER_SEPARATOR)[1]
         : undefined;
 
       if (subResourceName) {
@@ -225,7 +225,7 @@ export const grpcSchema = ({
   Resources.forEach(([name, Resource]: [string, IClassResource]) => {
     if (Resource.hasSubquery) {
       // append a record to `dbResources`
-      dbResources[name] = dbResources[getFirstIfSeperated(name)];
+      dbResources[name] = dbResources[getFirstIfSeparated(name)];
     }
   });
 
@@ -339,7 +339,7 @@ export const grpcSchema = ({
       }
 
       message inputContext {
-        optional string seperator = 1;
+        optional string separator = 1;
         optional bool notWhere = 2;
         optional string statementContext = 3;
         optional string orderBy = 4;

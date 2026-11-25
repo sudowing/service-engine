@@ -98,9 +98,9 @@ export const searchHeaders = {
 const contextNumbers = ["page", "limit"];
 
 const genSearchContextParam =
-  (seperator = PIPE) =>
+  (prefix = PIPE) =>
   (key) => ({
-    name: `${seperator}${key}`,
+    name: `${prefix}${key}`,
     description:
       SEARCH_QUERY_CONTEXT_DESCRIPTION[key] || `query context: ${key}`,
     in: "query",

@@ -9,7 +9,7 @@ import type { Context, Middleware } from "koa";
 
 import { SERVICE_VERSION } from "../const";
 import {
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   genResourcesMap,
   transformNameforResolver,
   permitted,
@@ -78,7 +78,7 @@ export const gqlModule = async ({
         };
 
         const keys = Object.values(
-          dbResources[getFirstIfSeperated(name)]
+          dbResources[getFirstIfSeparated(name)]
         ).filter((item: any) => item.primarykey);
 
         // if resource lacks keys -- delete resolvers for unique records

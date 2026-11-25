@@ -12,7 +12,7 @@ import * as cnst from "./const";
 import * as ts from "./interfaces";
 
 /**
- * @description reducer that seperates fulfilled promises from those rejected. Used in places with Promise.AllSettled is implemented on async validators to quickly check for failures.
+ * @description reducer that separates fulfilled promises from those rejected. Used in places with Promise.AllSettled is implemented on async validators to quickly check for failures.
  * @param {*} accum
  * @param {*} { status, value, reason }
  * @returns
@@ -27,7 +27,7 @@ const transformSettledValidation = (accum, { status, value, reason }) => {
 };
 
 /**
- * @description reduces settled array of validators to seperate valid values from errors
+ * @description reduces settled array of validators to separate valid values from errors
  * @param {*} settledPromises
  */
 const reduceSettledAsyncValidation = (settledPromises) =>
@@ -324,7 +324,7 @@ export const validArgsforOperation = (
     : true;
 
 /**
- * @description Some operations on GET queries support operations via `field.operation`. A subset of these operations support multiple values seperated by commas. This `SUPPORTED_OPERATIONS` object holds a map with keys that represent all supported operations and values that define the support for multiple values. `undefined` responses to this function only occur of the operation isn't supported on the field at all.
+ * @description Some operations on GET queries support operations via `field.operation`. A subset of these operations support multiple values separated by commas. This `SUPPORTED_OPERATIONS` object holds a map with keys that represent all supported operations and values that define the support for multiple values. `undefined` responses to this function only occur of the operation isn't supported on the field at all.
  * @param {string} operation
  * @returns {(boolean)}
  */
@@ -360,7 +360,8 @@ export const parseFieldAndOperation = (key: string): ts.IFieldAndOperation => {
  */
 export const contextTransformer = (attribute, input) => {
   switch (attribute) {
-    case cnst.SEPERATOR:
+    case cnst.SEPARATOR:
+    case cnst.SEPERATOR: // legacy spelling
       return input.toString();
     case cnst.FIELDS:
       return input.split(cnst.COMMA);
@@ -385,7 +386,7 @@ export const contextTransformer = (attribute, input) => {
 };
 
 /**
- * @description The Heart of the entire system. This Fn takes in a JOI validator and a query object (`ctx.request.query`) and submits both for processing. Search interfaces, fields & operations, are derived from the JOI validators, values from query object are typecasted to data types (if possible) using the types of each field from the JOI validator. Some query operations support multiple values seperated by commas, and this value parsing to arrays is also done here. The `context` object returned is used to build the query -- but is more superficial than the `components` which are used within the `where` part of the query. Any errors with a give query against a validator produces an array of errors, so the request can be stopped before submitting to database.
+ * @description The Heart of the entire system. This Fn takes in a JOI validator and a query object (`ctx.request.query`) and submits both for processing. Search interfaces, fields & operations, are derived from the JOI validators, values from query object are typecasted to data types (if possible) using the types of each field from the JOI validator. Some query operations support multiple values separated by commas, and this value parsing to arrays is also done here. The `context` object returned is used to build the query -- but is more superficial than the `components` which are used within the `where` part of the query. Any errors with a give query against a validator produces an array of errors, so the request can be stopped before submitting to database.
  * @param {Joi.Schema} validator
  * @param {ts.IParamsSearchQueryParser} query
  * @returns {Promise<ts.ISearchQueryResponse>}
@@ -398,11 +399,11 @@ export const searchQueryParser = async (
   validator: Joi.Schema,
   query: ts.IParamsSearchQueryParser,
   apiType: string,
-  seperator?: string
+  separator?: string
 ): Promise<ts.ISearchQueryResponse> => {
   const errors = [];
   const components = [];
-  const sep = seperator || cnst.SEARCH_QUERY_CONTEXT.seperator;
+  const sep = separator || cnst.SEARCH_QUERY_CONTEXT.separator;
 
   // TODO: // make a pure fn. maybe curry to inject the dependencies and return the mutated thing
   const parseSearchQueryEntry = async ([key, rawValue]) => {
@@ -470,14 +471,15 @@ export const queryContextParser = (
   apiType: string
 ): ts.IQueryContextResponse => {
   const errors = [];
+  query = normalizeContextAliases(query);
 
   const context: ts.ISearchQueryContext = {
     ...cnst.SEARCH_QUERY_CONTEXT,
   };
 
-  // support user provided seperators for fields that support multiple values
-  if (query[cnst.SEPERATOR]) {
-    context.seperator = query[cnst.SEPERATOR];
+  // support user provided separators for fields that support multiple values
+  if (query[cnst.SEPARATOR]) {
+    context.separator = query[cnst.SEPARATOR];
   }
 
   Object.entries(query).forEach(([key, rawValue]) => {
@@ -581,7 +583,7 @@ export const validationExpander = (
         validator,
         query,
         apiType,
-        context && context.seperator ? context.seperator : undefined
+        context ? context.separator || context.seperator : undefined
       ),
   };
 
@@ -730,7 +732,7 @@ export const genDatabaseResourceValidators = async ({
  * @param {string} prefix
  * @returns {[ts.IObjectStringByString, ts.IObjectStringByString]}
  */
-export const seperateByKeyPrefix = (
+export const separateByKeyPrefix = (
   payload: any,
   prefix: string
 ): [ts.IObjectStringByString, ts.IObjectStringByString] => {
@@ -745,6 +747,30 @@ export const seperateByKeyPrefix = (
     }
   });
   return [payloadWithPrefix, payloadWithoutPrefix];
+};
+
+/** @deprecated misspelled name; use separateByKeyPrefix */
+export const seperateByKeyPrefix = separateByKeyPrefix;
+
+/**
+ * @description Maps legacy (misspelled) context keys to their canonical name,
+ * e.g. `seperator` -> `separator`, so both spellings keep working on every
+ * interface. The canonical key wins when both are sent. Returns a new object.
+ * @param {*} context
+ * @returns {*}
+ */
+export const normalizeContextAliases = <T>(context: T): T => {
+  if (!context || typeof context !== "object") return context;
+  const normalized: any = { ...context };
+  for (const [legacy, canonical] of Object.entries(cnst.CONTEXT_KEY_ALIASES)) {
+    if (legacy in normalized) {
+      if (normalized[canonical] === undefined) {
+        normalized[canonical] = normalized[legacy];
+      }
+      delete normalized[legacy];
+    }
+  }
+  return normalized;
 };
 
 /**
@@ -765,11 +791,11 @@ export const callComplexResource = async (
 ) => {
   if (!subPayload) {
     // TODO: this block needs to be a single fn thats isolated and testable
-    const [_subPayload, _restPayload] = seperateByKeyPrefix(
+    const [_subPayload, _restPayload] = separateByKeyPrefix(
       payload.payload,
       ">"
     );
-    const [_subContext, topPayload] = seperateByKeyPrefix(_restPayload, "]");
+    const [_subContext, topPayload] = separateByKeyPrefix(_restPayload, "]");
     subPayload = {
       ...payload,
       payload: _subPayload,
@@ -797,10 +823,13 @@ export const callComplexResource = async (
 /**
  * @description Used to normalize processing of simple and complex resources. if complex, the first resource is used as the interface, which is the result of the middleware that aggregates or otherwise modifies the subquery data structure.
  * @param {string} str
- * @param {string} [seperator=":"]
+ * @param {string} [separator=":"]
  */
-export const getFirstIfSeperated = (str: string, seperator = ":") =>
-  str.includes(seperator) ? str.split(seperator)[0] : str;
+export const getFirstIfSeparated = (str: string, separator = ":") =>
+  str.includes(separator) ? str.split(separator)[0] : str;
+
+/** @deprecated misspelled name; use getFirstIfSeparated */
+export const getFirstIfSeperated = getFirstIfSeparated;
 
 /**
  * @description Seemingly reducer that takes Object.entries and generates Object. Could probably be done with Object.fromEntries -- but the value here is likely typescript (IClassResourceMap). Could likely be culled with a small Pull Request
@@ -824,7 +853,7 @@ export const transformNameforResolver = (str) =>
   str
     .split(":")
     .map((item) => pascalCase(item)) // this is done to prevent collisions with db resources
-    .join(cnst.COMPLEX_RESOLVER_SEPERATOR);
+    .join(cnst.COMPLEX_RESOLVER_SEPARATOR);
 
 /**
  * @description Transform WKT strings to GeoJSON
@@ -1024,7 +1053,7 @@ export const stringValues = (sep: string) => (obj: object) =>
     Object.entries(obj || {}).map(([key, value]) => [
       key,
       Array.isArray(value)
-        ? value.join(sep || cnst.SEARCH_QUERY_CONTEXT.seperator)
+        ? value.join(sep || cnst.SEARCH_QUERY_CONTEXT.separator)
         : value,
     ])
   );
@@ -1143,7 +1172,7 @@ export const surveyDirectory = (dir, filelist = []) => {
 };
 
 /**
- * @description seperate files into up & down batches for knex
+ * @description separate files into up & down batches for knex
  * @param {*} accum
  * @param {*} curr
  * @returns

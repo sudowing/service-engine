@@ -69,9 +69,15 @@ export const MULTILINESTRING = "multilinestring";
 export const MULTIPOLYGON = "multipolygon";
 export const GEOMETRYCOLLECTION = "geometrycollection";
 
-export const PIPE_SEPERATOR = "|seperator";
+export const SEPARATOR = "separator";
+export const PIPE_SEPARATOR = "|separator";
+/** @deprecated misspelled context key, still accepted on input; use SEPARATOR */
 export const SEPERATOR = "seperator";
-// values are weither they support multiple values seperated by commas
+/** @deprecated misspelled context key, still accepted on input; use PIPE_SEPARATOR */
+export const PIPE_SEPERATOR = "|seperator";
+// legacy (misspelled) context keys -> canonical key. accepted on every interface
+export const CONTEXT_KEY_ALIASES = { [SEPERATOR]: SEPARATOR };
+// values are weither they support multiple values separated by commas
 export const SUPPORTED_OPERATIONS = {
   [EQUAL]: false,
   gt: false,
@@ -130,7 +136,7 @@ export const REQUIRED_FLAG = { presence: "required" };
 
 export const SEARCH_QUERY_CONTEXT = {
   fields: undefined,
-  seperator: COMMA, // used
+  separator: COMMA, // used
   notWhere: undefined,
   statementContext: "and",
   orderBy: undefined,
@@ -140,21 +146,21 @@ export const SEARCH_QUERY_CONTEXT = {
 };
 
 export const SEARCH_SUBQUERY_CONTEXT = {
-  seperator: COMMA, // used
+  separator: COMMA, // used
   notWhere: undefined,
   statementContext: "and",
 };
 
 export const SEARCH_QUERY_CONTEXT_DESCRIPTION = {
   fields: "record fields to return in results",
-  seperator:
-    "character to be used as seperator in context & operations values. default is pipe `|`",
+  separator:
+    "character used to separate multiple values in context & operation values. default is comma `,`",
   notWhere:
     "SQL query context. Apply query components to where OR get the inverse. Default is false.",
   statementContext:
     "SQL query context. Apply query components all together (and each) OR select any matching (OR).",
   orderBy:
-    "seperated list of orderBy fields + direction (field desc || field asc). acs is default.",
+    "comma separated list of orderBy fields + direction (field desc || field asc). acs is default.",
   distinct: "return distinct records from result set",
   page: "pagination page",
   limit: "pagination limit",
@@ -212,7 +218,9 @@ export const SERVICE_RESOURCE_NOT_FOUND_BODY = {
   ],
 };
 
-export const COMPLEX_RESOLVER_SEPERATOR = "_subquery_";
+export const COMPLEX_RESOLVER_SEPARATOR = "_subquery_";
+/** @deprecated misspelled name; use COMPLEX_RESOLVER_SEPARATOR */
+export const COMPLEX_RESOLVER_SEPERATOR = COMPLEX_RESOLVER_SEPARATOR;
 
 export const NON_RETURNING_SUCCESS_RESPONSE = { success: true };
 export const NON_RETURNING_FAILURE_RESPONSE = { success: false };

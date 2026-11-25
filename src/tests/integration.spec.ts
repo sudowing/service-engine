@@ -149,6 +149,22 @@ function integrationSuite(dialect: TDialect) {
       expect(json.db_info.version).to.be.a("string").and.not.equal("");
     });
 
+    it("documents only the correct `separator` spelling", async () => {
+      const openapi = JSON.stringify((await http("GET", "/openapi")).json);
+      expect(openapi).to.contain('"|separator"');
+      expect(openapi).to.contain('"]separator"');
+      expect(openapi).to.not.contain("seperator");
+      const proto = (await http("GET", "/proto")).text;
+      expect(proto).to.contain("optional string separator = 1;");
+      expect(proto).to.not.contain("seperator");
+      const intro = await gql(
+        `{ __type(name: "inputContext") { inputFields { name } } }`
+      );
+      expect(intro.json.data.__type.inputFields.map(({ name }) => name))
+        .to.include("separator")
+        .and.not.include("seperator");
+    });
+
     it("publishes the GraphQL schema, proto, openapi & resource reports", async () => {
       expect((await http("GET", "/schema")).text).to.contain(
         `Search${N}Users(`
@@ -212,6 +228,17 @@ function integrationSuite(dialect: TDialect) {
       expect(distinct.json.map(({ user_id }) => Number(user_id))).to.deep.equal(
         [1, 2]
       );
+    });
+
+    it("accepts |separator and the legacy |seperator spelling", async () => {
+      for (const key of ["separator", "seperator"]) {
+        const { status, json } = await rest(
+          "GET",
+          `/service/${P}users?id.in=1;3&|${key}=;&|orderBy=id&|fields=id`
+        );
+        expect(status, key).to.equal(200);
+        expect(ids(json), key).to.deep.equal([1, 3]);
+      }
     });
 
     it("never returns redacted fields and applies middleware", async () => {
@@ -300,6 +327,16 @@ function integrationSuite(dialect: TDialect) {
           [1, 1],
           [1, 2],
         ]);
+        // the subquery context separator is accepted under both spellings
+        // (known 1.x issue: it is dropped before the subquery is parsed)
+        for (const key of ["separator", "seperator"]) {
+          const sub = await rest(
+            "GET",
+            `/service/${P}i001_post_counts:${P}posts?>views.gte=1&]${key}=,&|orderBy=user_id`
+          );
+          expect(sub.status, key).to.equal(200);
+          expect(sub.json, key).to.have.length(2);
+        }
       }
     );
 
@@ -356,6 +393,20 @@ function integrationSuite(dialect: TDialect) {
         `mutation { Delete${N}Users(payload: { id: 20 }) { data } }`
       );
       expect(remove.json.data[`Delete${N}Users`].data).to.equal(1);
+    });
+
+    it("accepts context.separator and the deprecated context.seperator", async () => {
+      // range values are joined & split with the request separator
+      for (const key of ["separator", "seperator"]) {
+        const { json } = await gql(
+          `{ Search${N}Users(payload: { range: { id: { min: 1, max: 2 } } }, context: { ${key}: ";", orderBy: "id" }, options: { count: true }) { data { id } count } }`
+        );
+        expect(json.errors, key).to.equal(undefined);
+        expect(ids(json.data[`Search${N}Users`].data), key).to.deep.equal([
+          1, 2,
+        ]);
+        expect(Number(json.data[`Search${N}Users`].count), key).to.equal(2);
+      }
     });
 
     it("keeps the apollo-server@2 error shape", async () => {
@@ -433,6 +484,18 @@ function integrationSuite(dialect: TDialect) {
         "bravo",
         "alpha",
       ]);
+      expect(Number(search.count)).to.equal(2);
+    });
+
+    it("accepts context.separator", async () => {
+      // proto field 1 (previously named `seperator`); clients built from the
+      // old .proto send the same field number
+      const search = await rpc(`Search${N}Users`, {
+        payload: { in: { id: [1, 3] } },
+        context: { separator: ",", orderBy: "id", fields: "id" },
+        options: { count: true },
+      });
+      expect(ids(search.data)).to.deep.equal([1, 3]);
       expect(Number(search.count)).to.equal(2);
     });
 
