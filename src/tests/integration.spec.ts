@@ -543,6 +543,20 @@ function integrationSuite(dialect: TDialect) {
       expect(Number(search.count)).to.equal(2);
     });
 
+    it("searches by range and not_range", async () => {
+      // the proto declares range inputs as [min, max] (was ignored: O7)
+      const range = await rpc(`Search${N}Users`, {
+        payload: { range: { id: [1, 2] } },
+        context: { orderBy: "id", fields: "id" },
+      });
+      expect(ids(range.data)).to.deep.equal([1, 2]);
+      const notRange = await rpc(`Search${N}Users`, {
+        payload: { not_range: { id: [1, 2] } },
+        context: { fields: "id" },
+      });
+      expect(ids(notRange.data)).to.deep.equal([3]);
+    });
+
     it("supports read / create / update / delete", async () => {
       expect((await rpc(`Read${N}Users`, { id: 1 })).handle).to.equal("alpha");
       const create = await rpc(`Create${N}Users`, {

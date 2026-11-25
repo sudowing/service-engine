@@ -437,6 +437,16 @@ describe("utils", () => {
       });
     });
 
+    it("accepts range input as { min, max } (GraphQL) or [min, max] (gRPC)", () => {
+      expect(
+        utils.parseGraphQLInput("a", "range", { min: 1, max: 5 })
+      ).to.deep.equal(["a.range", [1, 5]]);
+      expect(utils.parseGraphQLInput("a", "not_range", [1, 5])).to.deep.equal([
+        "a.not_range",
+        [1, 5],
+      ]);
+    });
+
     it("joins in/not_in arrays with the request separator", () => {
       expect(
         utils.gqlParsePayload(

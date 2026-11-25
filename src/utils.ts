@@ -1246,7 +1246,11 @@ export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
           : [value.xMin, value.yMin, value.xMax, value.yMax];
     return [`${_field}.geo_${_op}`, _value];
   } else if (["not_range", "range"].includes(op)) {
-    return [`${field}.${op}`, [value.min, value.max]];
+    // GraphQL sends { min, max }; gRPC's generated proto sends [min, max]
+    return [
+      `${field}.${op}`,
+      Array.isArray(value) ? value : [value.min, value.max],
+    ];
   } else if (["not_in", "in"].includes(op)) {
     return [`${field}.${op}`, value.join(separator)];
   }
