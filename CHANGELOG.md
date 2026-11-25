@@ -43,6 +43,37 @@ category, request ids and log events are unchanged.
   names as deprecated aliases (`SEPERATOR`, `PIPE_SEPERATOR`,
   `COMPLEX_RESOLVER_SEPERATOR`, `getFirstIfSeperated`, `seperateByKeyPrefix`).
 
+### Fixed
+Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
+- **O20** REST create/update on dialects that don't return rows (sqlite3,
+  mysql, oracledb, redshift) answered `204` even when the database rejected
+  the write (e.g. a duplicate key). They now answer `500`.
+- **O2** Complex resources on Oracle failed (`ORA-00904`) when filtering or
+  ordering on a calculated field, and returned calculated columns
+  upper-cased (`N`) otherwise. Calculated columns are now quoted on Oracle
+  and returned as declared (`n`).
+- **O3** Single-record REST creates on Oracle answered `404` although the
+  row was inserted. They now answer `204` like the other non-returning
+  dialects.
+- **O4** Database errors inside GraphQL resolvers answered HTTP `500`
+  "Converting circular structure to JSON". They now return the intended
+  GraphQL error (same message, code and extensions) and are logged.
+- **O5** GraphQL/gRPC `in` / `not_in` searches failed with a custom
+  `separator`.
+- **O6** The complex-subquery `]separator` (`]seperator`) had no effect.
+- **O7** `range` / `not_range` searches over gRPC never matched rows.
+- **O21** GraphQL/gRPC geo searches failed on columns whose names contain
+  `_` (e.g. `radius_home_pt`).
+- **O8** `ignite()` crashed when the knex config had no `migrations` key.
+- **O9** A schema/table/column name made only of unsupported characters
+  crashed startup instead of producing the documented error.
+- **O12** The GraphQL SDL declared `serviceAppDataBaseInfo` twice;
+  `db_info.pageLimit` is now queryable.
+- **O13** `debug` create/update answered `204` with no body on
+  non-returning dialects; they now return the debug payload.
+- **O11**, **O18** internal cleanups with no client-visible effect;
+  **O19** README dialect links.
+
 ### Kept for compatibility
 - GraphQL errors still mirror custom extensions under
   `extensions.exception`, as apollo-server 2 did.
