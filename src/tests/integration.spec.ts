@@ -374,6 +374,30 @@ function integrationSuite(dialect: TDialect) {
       expect(
         (await rest("GET", `/service/${P}users?handle=alpha`)).json
       ).to.have.length(1);
+
+      // create/update return the debug payload on every dialect (non-returning
+      // dialects answered 204 with no body before O13); nothing is written
+      const create = await rest("POST", `/debug/${P}users`, {
+        body: { id: 50, handle: "dbg" },
+      });
+      expect(create.status).to.equal(200);
+      expect(create.json).to.include({
+        category: "debug",
+        operation: "create",
+      });
+      expect(create.json.serviceResponse.result.sqlString).to.match(
+        /^insert /i
+      );
+      const update = await rest("PUT", `/debug/${P}users/record?id=1`, {
+        body: { handle: "dbg" },
+      });
+      expect(update.status).to.equal(200);
+      expect(update.json.operation).to.equal("update");
+      expect(
+        (
+          await rest("GET", `/service/${P}users?id.in=1,50&|fields=id,handle`)
+        ).json.map(({ handle }) => handle)
+      ).to.deep.equal(["alpha"]);
     });
   });
 

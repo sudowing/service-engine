@@ -200,8 +200,10 @@ export const serviceView =
 
     // not all dialects return data. for those that dont -- send 204 & NOBODY.
     // checked before the empty-output 404: some drivers (oracledb) report an
-    // empty result for a successful single-record insert
+    // empty result for a successful single-record insert. `debug` never
+    // writes, so it always returns its payload.
     if (
+      category === "service" &&
       dbCallSuccessful &&
       !supportsReturn &&
       [cnst.CREATE.toLowerCase(), cnst.UPDATE.toLowerCase()].includes(operation)
