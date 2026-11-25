@@ -92,11 +92,11 @@ export const seed = async (db: Knex, dialect: TDialect) => {
 
   if (dialect === "pg") {
     await db.raw(
-      "create table places (id integer primary key, name varchar(50), pt geometry(Point, 4326), area geometry(Polygon, 4326))"
+      "create table places (id integer primary key, name varchar(50), pt geometry(Point, 4326), area geometry(Polygon, 4326), home_pt geometry(Point, 4326))"
     );
     await db.raw(`insert into places values
-      (1, 'white house', ST_SetSRID(ST_MakePoint(-77.0365, 38.8977), 4326), ST_GeomFromText('POLYGON((-77.04 38.89, -77.03 38.89, -77.03 38.90, -77.04 38.90, -77.04 38.89))', 4326)),
-      (2, 'capitol', ST_SetSRID(ST_MakePoint(-77.0091, 38.8899), 4326), ST_GeomFromText('POLYGON((-77.02 38.88, -77.00 38.88, -77.00 38.90, -77.02 38.90, -77.02 38.88))', 4326)),
-      (3, 'times square', ST_SetSRID(ST_MakePoint(-73.9855, 40.7580), 4326), ST_GeomFromText('POLYGON((-73.99 40.75, -73.98 40.75, -73.98 40.76, -73.99 40.76, -73.99 40.75))', 4326))`);
+      (1, 'white house', ST_SetSRID(ST_MakePoint(-77.0365, 38.8977), 4326), ST_GeomFromText('POLYGON((-77.04 38.89, -77.03 38.89, -77.03 38.90, -77.04 38.90, -77.04 38.89))', 4326), ST_SetSRID(ST_MakePoint(-77.0365, 38.8977), 4326)),
+      (2, 'capitol', ST_SetSRID(ST_MakePoint(-77.0091, 38.8899), 4326), ST_GeomFromText('POLYGON((-77.02 38.88, -77.00 38.88, -77.00 38.90, -77.02 38.90, -77.02 38.88))', 4326), ST_SetSRID(ST_MakePoint(-77.0091, 38.8899), 4326)),
+      (3, 'times square', ST_SetSRID(ST_MakePoint(-73.9855, 40.7580), 4326), ST_GeomFromText('POLYGON((-73.99 40.75, -73.98 40.75, -73.98 40.76, -73.99 40.76, -73.99 40.75))', 4326), ST_SetSRID(ST_MakePoint(-73.9855, 40.7580), 4326))`);
   }
 };

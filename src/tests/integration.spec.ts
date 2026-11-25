@@ -620,6 +620,22 @@ function integrationSuite(dialect: TDialect) {
         });
       });
 
+      it("searches geo columns whose names contain underscores", async () => {
+        // radius_home_pt used to resolve to the field "home,pt" (O21)
+        const { json } = await gql(
+          `{ Search${N}Places(payload: { geo: { bbox_home_pt: { xMin: -74, yMin: 40, xMax: -73, yMax: 41 } } }) { data { id } } }`
+        );
+        expect(json.errors).to.equal(undefined);
+        expect(ids(json.data[`Search${N}Places`].data)).to.deep.equal([3]);
+        const viaGrpc = await rpc(`Search${N}Places`, {
+          payload: {
+            geo: { bbox_home_pt: { xMin: -74, yMin: 40, xMax: -73, yMax: 41 } },
+          },
+          context: { fields: "id" },
+        });
+        expect(ids(viaGrpc.data)).to.deep.equal([3]);
+      });
+
       it("exposes geo search through GraphQL & gRPC", async () => {
         const { json } = await gql(
           `{ Search${N}Places(payload: { geo: { bbox_area: { xMin: -74, yMin: 40, xMax: -73, yMax: 41 } } }) { data { id name pt } } }`

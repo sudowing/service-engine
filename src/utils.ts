@@ -1244,7 +1244,8 @@ export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
         : _op === "radius"
           ? [value.long, value.lat, value.meters]
           : [value.xMin, value.yMin, value.xMax, value.yMax];
-    return [`${_field}.geo_${_op}`, _value];
+    // column names may themselves contain "_" (e.g. radius_home_pt)
+    return [`${_field.join("_")}.geo_${_op}`, _value];
   } else if (["not_range", "range"].includes(op)) {
     // GraphQL sends { min, max }; gRPC's generated proto sends [min, max]
     return [

@@ -437,6 +437,16 @@ describe("utils", () => {
       });
     });
 
+    it("keeps underscores in geo column names", () => {
+      expect(
+        utils.parseGraphQLInput("radius_home_pt", "geo", {
+          long: 1,
+          lat: 2,
+          meters: 3,
+        })
+      ).to.deep.equal(["home_pt.geo_radius", [1, 2, 3]]);
+    });
+
     it("accepts range input as { min, max } (GraphQL) or [min, max] (gRPC)", () => {
       expect(
         utils.parseGraphQLInput("a", "range", { min: 1, max: 5 })
