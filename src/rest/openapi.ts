@@ -11,7 +11,7 @@ import {
   PIPE,
 } from "../const";
 import { IValidationExpanderReport } from "../interfaces";
-import { permitted } from "../utils";
+import { publicationPolicy } from "../utils";
 
 const genSearchParams =
   (oa3DataSchema, resource) =>
@@ -224,6 +224,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
     }
   };
 
+  const policy = publicationPolicy(permissions, dbResources);
   const schemas = { ...ServiceModels };
   const debugRecord: any = {};
 
@@ -259,16 +260,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
       );
 
       const Resource = pascalCase(resource);
-      const allow = permitted(permissions);
-      const permit = {
-        create: allow(resource, "create"),
-        read: allow(resource, "read"),
-        update: allow(resource, "update"),
-        delete: allow(resource, "delete"),
-        any: true,
-      };
-      permit.any =
-        permit.create || permit.read || permit.update || permit.delete;
+      const permit = policy(resource);
 
       const pathResource = genPath(`${URL_ROOT_SERVICE}/${resource}`);
       const pathResourceRecord = `${pathResource}/record`;
@@ -370,7 +362,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
         };
       }
 
-      if (!permit.read) {
+      if (!permit.search) {
         delete record[pathResource].get;
       }
 

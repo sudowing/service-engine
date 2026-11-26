@@ -130,6 +130,7 @@ export const serviceRouters = async ({
     operations,
     permissions,
     resourcesMap,
+    dbResources,
     hardDelete,
     logger,
     db,

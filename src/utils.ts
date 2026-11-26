@@ -1051,6 +1051,50 @@ export const permitted =
   };
 
 /**
+ * @description Which operations a resource publishes. Every interface (REST
+ * routes, OpenAPI, GraphQL schema & resolvers, gRPC proto & methods) asks
+ * this one policy, so they cannot drift apart.
+ */
+export interface IPublication {
+  create: boolean;
+  search: boolean;
+  read: boolean;
+  update: boolean;
+  delete: boolean;
+  /** anything published at all */
+  any: boolean;
+}
+
+/**
+ * @description Builds the publication policy for a service. Operations need
+ * the resource's permission (resource entry, else system); single-record
+ * operations (read / update / delete) also need a primary key.
+ * @param {ts.IConfigServicePermission} permissions
+ * @param {*} dbResources survey results by resource name
+ * @returns {(name: string) => IPublication}
+ */
+export const publicationPolicy =
+  (permissions: ts.IConfigServicePermission, dbResources: any) =>
+  (name: string): IPublication => {
+    const allow = permitted(permissions);
+    const columns: any[] = Object.values(
+      dbResources[getFirstIfSeparated(name)] || {}
+    );
+    const keyed = columns.some((column) => column.primarykey);
+    const published = {
+      create: allow(name, "create"),
+      search: allow(name, "read"),
+      read: keyed && allow(name, "read"),
+      update: keyed && allow(name, "update"),
+      delete: keyed && allow(name, "delete"),
+    };
+    return {
+      ...published,
+      any: ["create", "read", "update", "delete"].some((op) => allow(name, op)),
+    };
+  };
+
+/**
  * @description Transforms nested object from REST, GraphQL, gRPC to simply entries. Used in validation and query building.
  * @param {string} sep
  */

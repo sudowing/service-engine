@@ -9,10 +9,9 @@ import type { Context, Middleware } from "koa";
 
 import { SERVICE_VERSION } from "../const";
 import {
-  getFirstIfSeparated,
   genResourcesMap,
+  publicationPolicy,
   transformNameforResolver,
-  permitted,
 } from "../utils";
 
 import { makeServiceResolver } from "./resolvers";
@@ -37,76 +36,33 @@ export const gqlModule = async ({
     permissions,
   });
 
-  const serviceResolvers = Resources
-    // .filter(
-    //   (item: any) => ![...item[1].name].includes(":")
-    // ) // temp -- will remove when integrating complex into GraphQL
-    .reduce(
-      ({ Query, Mutation }, [name, resource]) => {
-        const allow = permitted(permissions);
-        const permit = {
-          create: allow(name, "create"),
-          read: allow(name, "read"),
-          update: allow(name, "update"),
-          delete: allow(name, "delete"),
-          any: true,
-        };
-        permit.any =
-          permit.create || permit.read || permit.update || permit.delete;
-
-        const ResourceName = transformNameforResolver(name);
-        const resourcesMap = genResourcesMap(Resources);
-
-        const resolver = makeServiceResolver(resourcesMap)(
-          resource,
-          hardDelete,
-          resource.supportsReturn
-        );
-
-        const output = {
-          Query: {
-            ...Query,
-            [`Read${ResourceName}`]: resolver("read"),
-            [`Search${ResourceName}`]: resolver("search"),
-          },
-          Mutation: {
-            ...Mutation,
-            [`Create${ResourceName}`]: resolver("create"),
-            [`Update${ResourceName}`]: resolver("update"),
-            [`Delete${ResourceName}`]: resolver("delete"),
-          },
-        };
-
-        const keys = Object.values(
-          dbResources[getFirstIfSeparated(name)]
-        ).filter((item: any) => item.primarykey);
-
-        // if resource lacks keys -- delete resolvers for unique records
-        if (!keys.length) {
-          delete output.Query[`Read${ResourceName}`];
-          delete output.Mutation[`Update${ResourceName}`];
-          delete output.Mutation[`Delete${ResourceName}`];
-        } else {
-          if (!permit.read) {
-            delete output.Query[`Read${ResourceName}`];
-          }
-          if (!permit.update) {
-            delete output.Mutation[`Update${ResourceName}`];
-          }
-          if (!permit.delete) {
-            delete output.Mutation[`Delete${ResourceName}`];
-          }
-        }
-        if (!permit.create) {
-          delete output.Mutation[`Create${ResourceName}`];
-        }
-        if (!permit.read) {
-          delete output.Query[`Search${ResourceName}`];
-        }
-        return output;
-      },
-      { Query: {}, Mutation: {} }
+  const policy = publicationPolicy(permissions, dbResources);
+  const resourcesMap = genResourcesMap(Resources);
+  const serviceResolvers = { Query: {}, Mutation: {} };
+  for (const [name, resource] of Resources) {
+    const published = policy(name);
+    const ResourceName = transformNameforResolver(name);
+    const resolver = makeServiceResolver(resourcesMap)(
+      resource,
+      hardDelete,
+      resource.supportsReturn
     );
+    if (published.read) {
+      serviceResolvers.Query[`Read${ResourceName}`] = resolver("read");
+    }
+    if (published.search) {
+      serviceResolvers.Query[`Search${ResourceName}`] = resolver("search");
+    }
+    if (published.create) {
+      serviceResolvers.Mutation[`Create${ResourceName}`] = resolver("create");
+    }
+    if (published.update) {
+      serviceResolvers.Mutation[`Update${ResourceName}`] = resolver("update");
+    }
+    if (published.delete) {
+      serviceResolvers.Mutation[`Delete${ResourceName}`] = resolver("delete");
+    }
+  }
 
   const appResolvers = {
     JSONB: GraphQLJSON,

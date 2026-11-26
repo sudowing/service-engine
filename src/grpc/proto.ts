@@ -4,7 +4,7 @@ import {
   appendIndex,
   getFirstIfSeparated,
   transformNameforResolver,
-  permitted,
+  publicationPolicy,
   appendSemicolon,
 } from "../utils";
 
@@ -24,16 +24,9 @@ export const grpcTypes = ({
   const messages: any = {};
   const services = [];
 
+  const policy = publicationPolicy(permissions, dbResources);
   for (const name of Object.keys(dbResources)) {
-    const allow = permitted(permissions);
-    const permit = {
-      create: allow(name, "create"),
-      read: allow(name, "read"),
-      update: allow(name, "update"),
-      delete: allow(name, "delete"),
-      any: true,
-    };
-    permit.any = permit.create || permit.read || permit.update || permit.delete;
+    const permit = policy(name);
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -131,7 +124,7 @@ export const grpcTypes = ({
 
     messages[`search${ResourceName}`] = searchInterfaces;
 
-    if (permit.read) {
+    if (permit.search) {
       messages[`args_search_${ResourceName}`] = [
         `optional search${ResourceName} payload`,
         `optional inputContext context`,

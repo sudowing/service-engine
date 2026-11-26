@@ -3,7 +3,7 @@ import { status as HTTP_STATUS } from "http-status";
 import * as cnst from "../const";
 import { genCountQuery } from "../database";
 import * as ts from "../interfaces";
-import { callComplexResource, permitted } from "../utils";
+import { callComplexResource, publicationPolicy } from "../utils";
 
 const j = JSON.stringify; // convience
 
@@ -21,17 +21,18 @@ const separateQueryAndContext = (input) =>
     { payload: {}, context: {}, apiType: "REST" } // apiType -- needed for correct queryContext parsing
   );
 
-export const serviceView =
-  ({
-    operations,
-    permissions,
-    resourcesMap,
-    hardDelete,
-    logger,
-    db,
-    supportsReturn,
-  }) =>
-  async (ctx) => {
+export const serviceView = ({
+  operations,
+  permissions,
+  resourcesMap,
+  dbResources,
+  hardDelete,
+  logger,
+  db,
+  supportsReturn,
+}) => {
+  const policy = publicationPolicy(permissions, dbResources);
+  return async (ctx) => {
     const { reqId } = ctx.state;
     let records = null;
 
@@ -43,7 +44,11 @@ export const serviceView =
 
     const operation = operations.get(j({ method, record }));
 
-    const permit = permitted(permissions)(resource, operation);
+    // the same publication policy as OpenAPI, GraphQL and gRPC
+    const permit =
+      !!operation &&
+      resourcesMap.hasOwnProperty(resource) &&
+      policy(resource)[operation];
 
     // only process for /service & /debug, resource && CRUD operation exists, and 404 trailing slashes.
     // `/record` routes need a primary key: without one an update/delete has
@@ -223,3 +228,4 @@ export const serviceView =
 
     ctx.response.body = output;
   };
+};

@@ -13,10 +13,9 @@ import {
   contextTransformer,
   callComplexResource,
   transformNameforResolver,
-  permitted,
   genResourcesMap,
-  getFirstIfSeparated,
   gqlParsePayload,
+  publicationPolicy,
   normalizeContextAliases,
 } from "../utils";
 
@@ -280,59 +279,20 @@ export const grpcMethodFactory = ({
   //     supportsReturn: boolean
   //   ) => (operation: string) => async (args, callback) => {
 
-  const grpcMethods = Resources.reduce((methods, [name, resource]) => {
-    const allow = permitted(permissions);
-    const permit = {
-      create: allow(name, "create"),
-      read: allow(name, "read"),
-      update: allow(name, "update"),
-      delete: allow(name, "delete"),
-      any: true,
-    };
-    permit.any = permit.create || permit.read || permit.update || permit.delete;
-
+  const policy = publicationPolicy(permissions, dbResources);
+  const resourcesMap = genResourcesMap(Resources);
+  const grpcMethods: Record<string, any> = {};
+  for (const [name, resource] of Resources) {
+    const published = policy(name);
     const ResourceName = transformNameforResolver(name);
-    const resourcesMap = genResourcesMap(Resources);
-
     const resolver = grpcMethodGenerator(resourcesMap)(resource, hardDelete);
-
-    const output = {
-      ...methods,
-      [`Read${ResourceName}`]: resolver("read"),
-      [`Search${ResourceName}`]: resolver("search"),
-      [`Create${ResourceName}`]: resolver("create"),
-      [`Update${ResourceName}`]: resolver("update"),
-      [`Delete${ResourceName}`]: resolver("delete"),
-    };
-
-    const keys = Object.values(dbResources[getFirstIfSeparated(name)]).filter(
-      (item: any) => item.primarykey
-    );
-
-    // if resource lacks keys -- delete resolvers for unique records
-    if (!keys.length) {
-      delete output[`Read${ResourceName}`];
-      delete output[`Update${ResourceName}`];
-      delete output[`Delete${ResourceName}`];
-    } else {
-      if (!permit.read) {
-        delete output[`Read${ResourceName}`];
-      }
-      if (!permit.update) {
-        delete output[`Update${ResourceName}`];
-      }
-      if (!permit.delete) {
-        delete output[`Delete${ResourceName}`];
+    for (const operation of ["read", "search", "create", "update", "delete"]) {
+      if (published[operation]) {
+        const method = operation[0].toUpperCase() + operation.slice(1);
+        grpcMethods[`${method}${ResourceName}`] = resolver(operation);
       }
     }
-    if (!permit.create) {
-      delete output[`Create${ResourceName}`];
-    }
-    if (!permit.read) {
-      delete output[`Search${ResourceName}`];
-    }
-    return output;
-  }, {});
+  }
 
   return grpcMethods;
 };

@@ -7,7 +7,7 @@ import { IClassResource } from "../interfaces";
 import {
   getFirstIfSeparated,
   transformNameforResolver,
-  permitted,
+  publicationPolicy,
 } from "../utils";
 
 export const gqlTypes = ({
@@ -23,16 +23,9 @@ export const gqlTypes = ({
     mutation: [],
   };
 
+  const policy = publicationPolicy(permissions, dbResources);
   for (const name of Object.keys(dbResources)) {
-    const allow = permitted(permissions);
-    const permit = {
-      create: allow(name, "create"),
-      read: allow(name, "read"),
-      update: allow(name, "update"),
-      delete: allow(name, "delete"),
-      any: true,
-    };
-    permit.any = permit.create || permit.read || permit.update || permit.delete;
+    const permit = policy(name);
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -154,7 +147,7 @@ export const gqlTypes = ({
         ): resSearch${ResourceName}
     `;
 
-    if (permit.read) {
+    if (permit.search) {
       schema.query.push(subResourceName ? complexQuery : simpleQuery);
     }
 
@@ -201,7 +194,7 @@ export const gqlTypes = ({
       `;
     }
 
-    if (permit.read) {
+    if (permit.search) {
       schema[`type resSearch${ResourceName}`] = `
           sql: String
           debug: JSONB
