@@ -291,6 +291,10 @@ function integrationSuite(dialect: TDialect) {
 
       const remove = await rest("DELETE", `/service/${P}users/record?id=10`);
       expect(Number(remove.json.count)).to.equal(1);
+      // DELETE always removes the record (soft delete was removed, O15)
+      expect(
+        (await rest("GET", `/service/${P}users/record?id=10`)).status
+      ).to.equal(404);
     });
 
     it("reports database failures on create as 500, never as success", async () => {

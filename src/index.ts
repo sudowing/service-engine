@@ -8,6 +8,8 @@ import compress from "koa-compress";
 import { status as HTTP_STATUS } from "http-status";
 
 import {
+  SOFT_DELETE_REMOVED,
+  STARTUP_FAILED,
   DEFAULT_PAGINATION_LIMIT,
   PERMIT_CRUD,
   DEFAULT_GRPC_PORT,
@@ -22,7 +24,7 @@ import {
   IConfigServicePermission,
 } from "./interfaces";
 import { prepRequestForService } from "./middleware";
-import { prepare } from "./setup";
+import { StartupError, prepare } from "./setup";
 
 export { StartupError } from "./setup";
 import {
@@ -37,11 +39,6 @@ export {
   genNextMigrationName,
   modularMigration,
 } from "./utils";
-
-// currently this is server wide setting. future will be per resource
-const ENABLE_HARD_DELETE = process.env.ENABLE_HARD_DELETE
-  ? castBoolean(process.env.ENABLE_HARD_DELETE)
-  : true;
 
 export const ignite = async ({
   db,
@@ -87,6 +84,19 @@ export const ignite = async ({
     level: 0,
   });
 
+  // soft delete was removed in 2.0 (bug O15). Refuse to start rather than
+  // silently turning flag-flipping deletes into permanent ones.
+  const { ENABLE_HARD_DELETE } = process.env;
+  if (ENABLE_HARD_DELETE !== undefined && !castBoolean(ENABLE_HARD_DELETE)) {
+    logger.fatal(
+      { summary: "soft delete removed", detail: SOFT_DELETE_REMOVED },
+      STARTUP_FAILED
+    );
+    throw new StartupError("SOFT_DELETE_REMOVED", SOFT_DELETE_REMOVED, {
+      ENABLE_HARD_DELETE,
+    });
+  }
+
   const pageLimit = paginationLimit
     ? Number(paginationLimit)
     : DEFAULT_PAGINATION_LIMIT;
@@ -100,7 +110,7 @@ export const ignite = async ({
       middleware: resourceSearchMiddleware,
       supportsReturn,
       complexResources,
-      hardDelete: ENABLE_HARD_DELETE,
+      hardDelete: true,
       permissions,
       pageLimit,
       grpcPort: grpcPort || DEFAULT_GRPC_PORT,

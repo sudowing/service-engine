@@ -251,32 +251,13 @@ export const toDeleteQuery =
       { pk: {}, values: {} }
     );
 
-    if (hardDelete) {
-      return db(sqlSchemaResource(schemaResource)).where(pk).delete();
+    // soft delete (flipping a hard-coded `active` column) was removed in 2.0
+    // (bug O15). Refuse rather than silently hard delete for callers that
+    // relied on it by not passing `hardDelete`.
+    if (!hardDelete) {
+      throw new Error(cnst.SOFT_DELETE_REMOVED);
     }
-
-    // if soft delete [this will need to support custom `active` columns as dbs likely have these flags with different names]
-    pk.active = true;
-
-    const sqlcount = db(sqlSchemaResource(schemaResource)).count().where(pk);
-    const sqlUpdate = db(sqlSchemaResource(schemaResource))
-      .where(pk)
-      .update({ active: false });
-
-    const softDelete = (async () => {
-      const [{ count }]: any = await sqlcount;
-
-      const n = Number(count);
-
-      if (n !== 0) {
-        // no need to do the delete if no matching records exist. Call it a day
-        await sqlUpdate;
-      }
-
-      return n;
-    })();
-    softDelete.toString = () => sqlUpdate.toString();
-    return softDelete;
+    return db(sqlSchemaResource(schemaResource)).where(pk).delete();
   };
 
 export const aggregationFnBuilder =

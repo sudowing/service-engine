@@ -100,6 +100,17 @@ category, request ids and log events are unchanged.
   1.x `.proto` keep sending and reading `1` / `0`. GraphQL accepts only
   `Boolean`. MySQL and Oracle booleans are unchanged (still numeric).
 
+- **O15** Soft delete (`ENABLE_HARD_DELETE=false`) was removed. It was
+  undocumented, applied to every resource, flipped a hard-coded `active`
+  column (deletes on tables without one failed with a 500) and reported
+  `{"count": null}` on most dialects. `DELETE` now always removes records.
+  Setting `ENABLE_HARD_DELETE` to a false value makes `ignite()` reject with
+  `StartupError` code `SOFT_DELETE_REMOVED`, so no deployment silently
+  switches from flagging to permanent deletion. The README's Soft Delete
+  section shows how to keep records with existing features (permissions
+  without delete + an update that flags the record). `SYMBOL_SOFT_DELETE`,
+  `JOI_SOFT_DELETE_FLAG` and `softDeleteFields` remain as deprecated no-ops.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

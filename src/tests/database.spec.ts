@@ -239,7 +239,7 @@ describe("database", () => {
       ).to.equal("select [name] from [public].[places] where [id] = 1");
     });
 
-    it("hard deletes by key, or soft deletes active records", () => {
+    it("hard deletes by key, and refuses the removed soft delete (O15)", () => {
       const { base } = setup("pg");
       const hard = database.toDeleteQuery(["id"])({
         ...base,
@@ -250,15 +250,17 @@ describe("database", () => {
         `delete from "public"."places" where "id" = 1`
       );
 
-      const soft: any = database.toDeleteQuery(["id"])({
-        ...base,
-        query: { id: 1 },
-        hardDelete: false,
-      } as any);
-      soft.catch(() => undefined); // no connection: the count query rejects
-      expect(soft.toString()).to.equal(
-        `update "public"."places" set "active" = false where "id" = 1 and "active" = true`
-      );
+      // callers that relied on soft delete get an error, never a silent
+      // permanent delete
+      for (const hardDelete of [false, undefined]) {
+        expect(() =>
+          database.toDeleteQuery(["id"])({
+            ...base,
+            query: { id: 1 },
+            hardDelete,
+          } as any)
+        ).to.throw(/soft delete\) was removed in 2.0/);
+      }
     });
   });
 });

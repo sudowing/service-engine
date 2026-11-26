@@ -519,6 +519,7 @@ export const queryContextParser = (
 // this is to much dupe. can abstract and pass key.path to map
 
 /**
+ * @deprecated soft delete was removed in 2.0 (bug O15); always empty in practice, to be removed in 3.0
  * @description Accepts Validator Inspection Report as input and lists all softDeleteFields (designed to only support one)
  * @param {ts.IValidatorInspectorReport} report
  */

@@ -87,6 +87,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 | **gRPC status codes.** `INVALID_ARGUMENT`, `NOT_FOUND` or `INTERNAL` instead of always `UNKNOWN`. The `details` JSON is unchanged. | Replace checks for `UNKNOWN`. |
 | **Generated `.proto` uses `optional`** where it used `required` (invalid in proto3). Field numbers and the wire format are unchanged. | Regenerate stubs from `/proto` when convenient; existing clients keep working. |
 | **SQLite `boolean` columns are booleans** (OpenAPI `boolean`, GraphQL `Boolean`, proto `bool`) instead of numbers. Responses return `true`/`false` instead of `1`/`0`; values other than true/false (REST also takes `1`/`0`/`"1"`/`"0"`) are rejected. | Read booleans from SQLite responses; send `true`/`false` in GraphQL. gRPC clients on the old `.proto` keep working. |
+| **`ENABLE_HARD_DELETE=false` (soft delete) was removed.** `DELETE` always removes records; setting the variable to a false value makes `ignite()` reject with `StartupError` code `SOFT_DELETE_REMOVED`. | Unset it. To keep records, remove delete permission for the resource and flag records with an update (see [Soft Delete](#application-recommendations_soft-delete)). |
 | **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
 
 Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
@@ -637,9 +638,16 @@ Removing user data is dangerous.
 
 If you give users features to delete records in bulk -- they'll misuse it. And if you give engineers permission to execute destructive operations in the DB -- they will use them.
 
-For permanently removing user records, I recommend do with via a boolean __active flag__.
+`DELETE` always removes records. To keep records instead, use features the service already has; they work with whatever column your schema uses (`active`, `is_deleted`, `deleted_at`, `status`, ...), per resource, on REST, GraphQL and gRPC:
 
-Even to support with GDPR or CCPA requirements, I'd not support deleting via this service, but instead, calling this service to flip flags and using an async worker to execute the purge.
+| Goal | How |
+|---|---|
+| Forbid permanent deletes on a resource | Leave `.delete()` out of its permission: `resourcePermissions: { public_users: permit().create().read().update() }` |
+| "Delete" a record | Update its flag: `PUT /<app>/service/public_users/record?id=1` with `{ "active": false }` (or `UpdatePublicUsers` / gRPC `UpdatePublicUsers`) |
+| Hide "deleted" records | A [middleware](#application-configurations_middleware) that adds the condition (e.g. `active=true`) to every search, or a database view that filters them, published as its own resource |
+| Purge them later | An async worker that removes flagged records (also the right place to satisfy GDPR / CCPA erasure) |
+
+##### **NOTE**: 1.x had an undocumented `ENABLE_HARD_DELETE=false` mode that flipped a hard-coded `active` column server-wide. It was removed in 2.0; setting it now stops the service at startup with instructions, so deletes can never silently become permanent.
 
 #  <a id="rest-endpoints"></a>Key REST Endpoints
 

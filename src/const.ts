@@ -122,6 +122,11 @@ export const SYMBOLS_GEO_PATH = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_PATH];
 export const SYMBOLS_GEO_POLYGON = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_POLYGON];
 export const SYMBOLS_GEO_CIRCLE = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_CIRCLE];
 
+/**
+ * @deprecated soft delete was never implemented beyond a hard-coded `active`
+ * column and was removed in 2.0 (bug O15). Nothing sets or reads this flag;
+ * kept for deep-import compatibility, to be removed in 3.0.
+ */
 export const SYMBOL_SOFT_DELETE = Symbol("soft_delete");
 export const SYMBOL_UNIQUE_KEY_COMPONENT = Symbol(
   "symbol_unique_key_component"
@@ -243,6 +248,9 @@ export const BAD_CONFIG_COMPLEX_RESOURCE =
   "one of the resources provided for a complexResource does not exist. Make sure both are reflected in the DB as tables, views or materialized views. They must exist at boot so this system can auto generate the appropriate JOI validators -- which drive all of the REST & GraphQL interfaces (and auto documentation)";
 
 export const BAD_GRPC_BIND = "gRPC Service not bound to ports";
+
+export const SOFT_DELETE_REMOVED =
+  "ENABLE_HARD_DELETE=false (soft delete) was removed in 2.0: DELETE always removes records. To keep records, remove delete permission for the resource (resourcePermissions: permit().create().read().update()) and flag records with an update instead (e.g. PUT { active: false }). Unset ENABLE_HARD_DELETE to start.";
 
 export const PERMIT_CREATE = 1;
 export const PERMIT_READ = 2;

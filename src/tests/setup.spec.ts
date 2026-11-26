@@ -112,6 +112,28 @@ describe("setup", () => {
     });
   });
 
+  describe("ENABLE_HARD_DELETE (soft delete removed in 2.0, O15)", () => {
+    afterEach(() => {
+      delete process.env.ENABLE_HARD_DELETE;
+    });
+
+    for (const value of ["false", "0", ""]) {
+      it(`refuses to start with ENABLE_HARD_DELETE=${JSON.stringify(value)}`, async () => {
+        process.env.ENABLE_HARD_DELETE = value;
+        const error = await startupError();
+        expect(error.code).to.equal("SOFT_DELETE_REMOVED");
+        expect(error.message).to.contain("DELETE always removes records");
+        expect(error.detail).to.deep.equal({ ENABLE_HARD_DELETE: value });
+      });
+    }
+
+    it("starts with ENABLE_HARD_DELETE=true", async () => {
+      process.env.ENABLE_HARD_DELETE = "true";
+      const { grpcService } = await startup();
+      grpcService.forceShutdown();
+    });
+  });
+
   it("rejects when the gRPC port cannot be bound", async () => {
     const error = await startupError({ grpcPort: 99999 });
     expect(error.code).to.equal("BAD_GRPC_BIND");
