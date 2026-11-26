@@ -129,6 +129,11 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   checklist, as GraphQL, gRPC and OpenAPI already omitted these operations,
   and the query builders refuse any update or delete without key
   conditions.
+- **O27** A database name GraphQL cannot represent stopped startup even
+  when its resource was set to `permit().none()`, although the README
+  documented `.none()` as the way to keep such a resource out. Resources
+  with no permitted operation (and not used by a complex resource) are no
+  longer checked; they are never published.
 - **O28** `GET /schema` published the GraphQL SDL without the `Mutation`
   type. It now publishes the complete SDL the server uses.
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

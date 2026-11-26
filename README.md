@@ -363,7 +363,7 @@ The service _should_ work out-of-the-box with minimal configuration. There are h
 ## <a id="application-considerations_unsupported-characters-in-graphql"></a>Unsupported Characters in GraphQL
 All schema names, resource names and field names must adhear to GraphQL SDL -- which limits supported characters to a very small subset of ascii chars (`[a-zA-Z0-9-]`). It iss possible your db uses unsupported characters and any differences will need to be resolved before you can get this service to run.
 
-Either update the field names or use the permissions to prohibit publication of resources (as setting a permission to `.none()` prohibits the addition of the resource into the GraphQL schema).
+Either update the names, or keep the resource out of the service with `permit().none()`: a resource with no permitted operation is not published anywhere (GraphQL, gRPC, OpenAPI, listings), so its names are not checked. Resources used by a `complexResources` entry are always checked.
 
 ## <a id="application-considerations_db-permissions"></a>DB Permissions
 

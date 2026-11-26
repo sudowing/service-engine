@@ -89,6 +89,30 @@ describe("setup", () => {
     ).to.deep.equal(["bad-name"]);
   });
 
+  it("accepts unsupported names on resources it does not publish (O27)", async () => {
+    await db.raw(
+      'create table "bad-name" (id integer primary key, "odd-col" text)'
+    );
+    const { App, grpcService } = await index.ignite({
+      db,
+      metadata: { appShortName: "setup-test", servers: [] },
+      grpcPort: 45000 + Math.floor(Math.random() * 3000),
+      resourcePermissions: { "_bad-name": index.permit().none() },
+    });
+    const server = App.listen(0);
+    const root = `http://127.0.0.1:${(server.address() as any).port}`;
+    const sdl = await fetch(`${root}/schema`).then((r) => r.text());
+    expect(sdl).to.not.contain("bad");
+    expect(sdl).to.contain("SearchUsers(");
+    const proto = await fetch(`${root}/proto`).then((r) => r.text());
+    expect(proto).to.not.contain("bad");
+    expect(
+      (await fetch(`${root}/setup-test/service/_bad-name`)).status
+    ).to.equal(404);
+    server.close();
+    grpcService.forceShutdown();
+  });
+
   it("refuses names made only of unsupported characters", async () => {
     await db.raw('create table "-" (id integer primary key)');
     const error = await startupError();

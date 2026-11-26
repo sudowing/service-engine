@@ -20,7 +20,7 @@ import { gqlModule } from "./graphql";
 import { grpcModule } from "./grpc";
 import { serviceRouters } from "./rest";
 
-import { genDatabaseResourceValidators } from "./utils";
+import { genDatabaseResourceValidators, permitted } from "./utils";
 
 const PROTO_PATH = join(__dirname, "service.proto");
 
@@ -95,9 +95,28 @@ export const prepare = async ({
       );
     }).length > 0;
 
-  const problemResources = dbResourceRawRows.filter(
-    flagNonSupportedSchemaChars
+  // resources with no permitted operation are never published (no GraphQL
+  // types, proto messages or routes), so their names cannot break the
+  // schema: `permit().none()` is the documented way to keep an unsupported
+  // name out of the service. Resources a complex resource uses are still
+  // checked, as it can publish their input types.
+  const allow = permitted(permissions);
+  const usedByComplexResources = new Set(
+    (complexResources || []).flatMap(({ topResourceName, subResourceName }) => [
+      topResourceName,
+      subResourceName,
+    ])
   );
+  const unpublished = ({ resource_schema, resource_name }) => {
+    const name = `${resource_schema}_${resource_name}`;
+    return (
+      !usedByComplexResources.has(name) &&
+      !["create", "read", "update", "delete"].some((op) => allow(name, op))
+    );
+  };
+  const problemResources = dbResourceRawRows
+    .filter((row) => !unpublished(row))
+    .filter(flagNonSupportedSchemaChars);
   if (problemResources.length) {
     logger.fatal(
       {
