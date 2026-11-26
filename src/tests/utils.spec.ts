@@ -629,6 +629,19 @@ describe("utils", () => {
       expect(raw.args.map(([sql]) => sql)).to.deep.equal(["drop table t;"]);
     });
 
+    it("sorts up/down files with POSIX and Windows separators (O30)", () => {
+      const sorted = [
+        "/app/sql/abc/up/001.sql",
+        "/app/sql/abc/down/001.sql",
+        "C:\\app\\sql\\abc\\up\\002.sql",
+        "C:\\app\\sql\\abc\\down\\002.sql",
+      ].reduce(utils.reducerSqlContent, { up: [], down: [] });
+      expect(sorted).to.deep.equal({
+        up: ["/app/sql/abc/up/001.sql", "C:\\app\\sql\\abc\\up\\002.sql"],
+        down: ["/app/sql/abc/down/001.sql", "C:\\app\\sql\\abc\\down\\002.sql"],
+      });
+    });
+
     it("migrations without sql files are a no-op", () => {
       const { up } = utils.modularMigration(dir, join(dir, "1_empty_x.js"));
       const knex = { schema: { raw: sinon.fake() } };

@@ -1276,7 +1276,8 @@ export const surveyDirectory = (dir, filelist = []) => {
  * @returns
  */
 export const reducerSqlContent = (accum, curr) => {
-  const direction = curr.includes("/up/") ? "up" : "down";
+  // paths come from path.join: "\\" separators on Windows (O30)
+  const direction = /[\\/]up[\\/]/.test(curr) ? "up" : "down";
   accum[direction].push(curr);
   return accum;
 };
