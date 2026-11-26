@@ -244,8 +244,24 @@ describe("permissions: publication on every interface", function () {
           t.string("name");
         });
         await db("keyless").insert({ id: 1, name: "x" });
+        // hidden, but the subresource of a published complex resource
+        await db.schema.createTable("subonly", (t) => {
+          t.integer("id").primary();
+          t.string("name");
+        });
+        await db("subonly").insert({ id: 7, name: "s" });
+        resourcePermissions["_subonly"] = permit().none();
       },
-      { resourcePermissions }
+      {
+        resourcePermissions,
+        complexResources: [
+          {
+            topResourceName: "_inherit",
+            subResourceName: "_subonly",
+            calculatedFields: {},
+          },
+        ],
+      }
     );
     systemNone = await start(
       "systemnone",
@@ -281,6 +297,70 @@ describe("permissions: publication on every interface", function () {
       expectEverywhere(await observe(matrix, `_p${mask}`), ops);
     });
   }
+
+  describe("unpublished resources (O26)", () => {
+    const listings = async (svc: IService) => ({
+      resources: Object.keys(
+        await fetch(`${svc.root}/resources`).then((r) => r.json())
+      ),
+      dbResources: Object.keys(
+        await fetch(`${svc.root}/db_resources`).then((r) => r.json())
+      ),
+      raw: (
+        (await fetch(`${svc.root}/db_resources/raw`).then((r) =>
+          r.json()
+        )) as any[]
+      ).map(
+        ({ resource_schema, resource_name }) =>
+          `${resource_schema}_${resource_name}`
+      ),
+    });
+
+    it("a resource with no permitted operation is not published anywhere", async () => {
+      for (const type of ["P0", "inP0", "searchP0", "inputP0", "keysP0"]) {
+        expect(matrix.types.has(type), type).to.equal(false);
+        expect(matrix.proto, type).to.not.contain(`message ${type} {`);
+      }
+      expect(matrix.sdl).to.not.match(/\bP0\b/);
+      expect(Object.keys(matrix.openapi.paths).join()).to.not.contain("_p0");
+      expect(matrix.openapi.components.schemas).to.not.have.property("P0");
+      const listed = await listings(matrix);
+      for (const [listing, names] of Object.entries(listed)) {
+        expect(names, listing).to.not.include("_p0");
+        expect(names, listing).to.include("_p1");
+      }
+    });
+
+    it("system none hides every resource without an override", async () => {
+      expect(systemNone.types.has("Closed")).to.equal(false);
+      expect(systemNone.proto).to.not.contain("message Closed {");
+      const listed = await listings(systemNone);
+      for (const names of Object.values(listed)) {
+        expect(names).to.include("_open").and.not.include("_closed");
+      }
+    });
+
+    it("a hidden subresource of a published complex resource only publishes its search inputs", async () => {
+      expect(matrix.types.has("inSubonly")).to.equal(true);
+      expect(matrix.types.has("Subonly")).to.equal(false);
+      expect(matrix.proto).to.contain("message searchSubonly {");
+      expect(matrix.proto).to.not.contain("message Subonly {");
+      expect(matrix.query.has("SearchSubonly")).to.equal(false);
+      for (const names of Object.values(await listings(matrix))) {
+        expect(names).to.not.include("_subonly");
+      }
+      const { data }: any = await fetch(`${matrix.base}/graphql/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: `{ SearchInherit_subquery_Subonly(subquery: { payload: { id: 7 } }) { data { id name } } }`,
+        }),
+      }).then((r) => r.json());
+      expect(data.SearchInherit_subquery_Subonly.data).to.deep.equal([
+        { id: 7, name: "s" },
+      ]);
+    });
+  });
 
   it("resources without an entry inherit the system permission", async () => {
     expectEverywhere(await observe(matrix, "_inherit"), expected(15));

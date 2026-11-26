@@ -3,7 +3,7 @@ import Router from "@koa/router";
 import * as cnst from "../const";
 import { gqlModule } from "../graphql";
 
-import { genResourcesMap } from "../utils";
+import { genResourcesMap, publicationPolicy } from "../utils";
 
 import { genDatabaseResourceOpenApiDocs } from "./openapi";
 import { serviceView } from "./views";
@@ -43,12 +43,13 @@ export const serviceRouters = async ({
 
   // these two below are very similar.  difference is one returns only the `.report`
   const resourcesMap = genResourcesMap(Resources);
-  const resourcesReports = Resources.reduce(
-    (batch, [name, _Resource]: any) => ({
-      ...batch,
-      [name]: _Resource.report,
-    }),
-    {}
+  // listings describe only what is published
+  const policy = publicationPolicy(permissions, dbResources);
+  const published = (name: string) => policy(name).any;
+  const resourcesReports = Object.fromEntries(
+    Resources.filter(([name]) => published(name)).map(
+      ([name, _Resource]: any) => [name, _Resource.report]
+    )
   );
 
   const apiDocs = await genDatabaseResourceOpenApiDocs({
@@ -112,14 +113,21 @@ export const serviceRouters = async ({
 
   appRouter.get("/db_resources", async (ctx) => {
     const resource = ctx.request.query.resource as string; // little helper functionality to speed debugging
+    const publishedResources = Object.fromEntries(
+      Object.entries(dbResources).filter(([name]) => published(name))
+    );
     ctx.response.body =
-      resource && dbResources[resource]
-        ? { [resource]: dbResources[resource] }
-        : dbResources;
+      resource && publishedResources[resource]
+        ? { [resource]: publishedResources[resource] }
+        : publishedResources;
   });
 
+  const publishedRawRows = dbResourceRawRows.filter(
+    ({ resource_schema, resource_name }) =>
+      published(`${resource_schema}_${resource_name}`)
+  );
   appRouter.get("/db_resources/raw", async (ctx) => {
-    ctx.response.body = dbResourceRawRows;
+    ctx.response.body = publishedRawRows;
   });
 
   appRouter.get("/resources", async (ctx) => {

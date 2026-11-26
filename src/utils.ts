@@ -1088,11 +1088,29 @@ export const publicationPolicy =
       update: keyed && allow(name, "update"),
       delete: keyed && allow(name, "delete"),
     };
-    return {
-      ...published,
-      any: ["create", "read", "update", "delete"].some((op) => allow(name, op)),
-    };
+    return { ...published, any: Object.values(published).some(Boolean) };
   };
+
+/**
+ * @description Unpublished resources whose input types must still be
+ * emitted: the subresources of published complex resources. A complex
+ * resource's subquery argument is typed with its subresource's search inputs
+ * (GraphQL `in<Sub>`, proto `search<Sub>`), so publishing the complex
+ * resource publishes filtering on those columns, and nothing else.
+ * @param {(name: string) => IPublication} policy
+ * @param {string[]} names every resource name, complex ones included
+ * @returns {Set<string>}
+ */
+export const subqueryInputResources = (
+  policy: (name: string) => IPublication,
+  names: string[]
+): Set<string> =>
+  new Set(
+    names
+      .filter((name) => name.includes(":") && policy(name).any)
+      .map((name) => name.split(":")[1])
+      .filter((sub) => !policy(sub).any)
+  );
 
 /**
  * @description Transforms nested object from REST, GraphQL, gRPC to simply entries. Used in validation and query building.

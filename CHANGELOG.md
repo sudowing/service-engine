@@ -111,6 +111,16 @@ category, request ids and log events are unchanged.
   without delete + an update that flags the record). `SYMBOL_SOFT_DELETE`,
   `JOI_SOFT_DELETE_FLAG` and `softDeleteFields` remain as deprecated no-ops.
 
+- **O26** A resource is published only as far as its permissions allow. A
+  resource with no permitted operation (e.g. `permit().none()`, or system
+  `none` without an override) no longer appears anywhere: GraphQL types
+  and inputs, proto messages, OpenAPI, `/resources`, `/db_resources` and
+  `/db_resources/raw`. 1.x hid its operations but still described its
+  columns. If such a resource is the subresource of a published complex
+  resource, only its search input types are published (the complex
+  resource's subquery argument uses them). Generated client code loses
+  types for resources that had no usable operation.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O24 (critical, data loss)** On tables without a primary key, REST

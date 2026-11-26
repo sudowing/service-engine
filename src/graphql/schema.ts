@@ -8,6 +8,7 @@ import {
   getFirstIfSeparated,
   transformNameforResolver,
   publicationPolicy,
+  subqueryInputResources,
 } from "../utils";
 
 export const gqlTypes = ({
@@ -24,8 +25,12 @@ export const gqlTypes = ({
   };
 
   const policy = publicationPolicy(permissions, dbResources);
+  const inputsOnly = subqueryInputResources(policy, Object.keys(dbResources));
   for (const name of Object.keys(dbResources)) {
     const permit = policy(name);
+    // a resource is published only as far as its permissions allow
+    if (!permit.any && !inputsOnly.has(name)) continue;
+    const before = new Set(Object.keys(schema));
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -243,6 +248,15 @@ export const gqlTypes = ({
       delete schema[`type resRead${ResourceName}`];
       delete schema[`type resUpdate${ResourceName}`];
       delete schema[`type resDelete${ResourceName}`];
+    }
+
+    if (!permit.any) {
+      // only the input a published complex resource's subquery argument uses
+      for (const key of Object.keys(schema)) {
+        if (!before.has(key) && key !== `input in${ResourceName}`) {
+          delete schema[key];
+        }
+      }
     }
   }
   return schema;

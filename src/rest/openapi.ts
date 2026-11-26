@@ -261,6 +261,10 @@ export const genDatabaseResourceOpenApiDocs = async ({
 
       const Resource = pascalCase(resource);
       const permit = policy(resource);
+      // a resource is published only as far as its permissions allow
+      if (!permit.any) {
+        return record;
+      }
 
       const pathResource = genPath(`${URL_ROOT_SERVICE}/${resource}`);
       const pathResourceRecord = `${pathResource}/record`;

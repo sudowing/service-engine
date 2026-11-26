@@ -5,6 +5,7 @@ import {
   getFirstIfSeparated,
   transformNameforResolver,
   publicationPolicy,
+  subqueryInputResources,
   appendSemicolon,
 } from "../utils";
 
@@ -25,8 +26,12 @@ export const grpcTypes = ({
   const services = [];
 
   const policy = publicationPolicy(permissions, dbResources);
+  const inputsOnly = subqueryInputResources(policy, Object.keys(dbResources));
   for (const name of Object.keys(dbResources)) {
     const permit = policy(name);
+    // a resource is published only as far as its permissions allow
+    if (!permit.any && !inputsOnly.has(name)) continue;
+    const before = new Set(Object.keys(messages));
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -197,6 +202,20 @@ export const grpcTypes = ({
       delete messages[`keys${ResourceName}`];
       delete messages[`type resRead${ResourceName}`];
       delete messages[`type resUpdate${ResourceName}`];
+    }
+
+    if (!permit.any) {
+      // only the search inputs a published complex resource's subquery uses
+      const keep = [
+        `search${ResourceName}`,
+        `in${ResourceName}`,
+        `in_arr_${ResourceName}`,
+        `in_range${ResourceName}`,
+        `st_${ResourceName}`,
+      ];
+      for (const key of Object.keys(messages)) {
+        if (!before.has(key) && !keep.includes(key)) delete messages[key];
+      }
     }
   }
   return {
