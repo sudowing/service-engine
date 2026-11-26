@@ -308,6 +308,32 @@ function integrationSuite(dialect: TDialect) {
       ).to.equal("alpha");
     });
 
+    it("offers no /record operations on tables without a primary key", async () => {
+      // `logs` has no key: these used to update / delete every row (O24)
+      for (const [method, body] of [
+        ["PUT", { level: 99 }],
+        ["DELETE", undefined],
+        ["GET", undefined],
+      ] as const) {
+        const { status, json } = await rest(
+          method,
+          `/service/${P}logs/record?msg=m1`,
+          { body }
+        );
+        expect(status, method).to.equal(404);
+        expect(json.checklist, method).to.be.an("array");
+      }
+      const rows = (await rest("GET", `/service/${P}logs?|fields=msg,level`))
+        .json;
+      // middleware hides level 0; m1 and m2 untouched
+      expect(
+        rows.map(({ msg, level }) => [msg, Number(level)]).sort()
+      ).to.deep.equal([
+        ["m1", 1],
+        ["m2", 2],
+      ]);
+    });
+
     it("validates create payloads and request bodies", async () => {
       const invalid = await rest("POST", `/service/${P}users`, {
         body: { id: "x" },

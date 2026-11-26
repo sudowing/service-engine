@@ -113,6 +113,12 @@ category, request ids and log events are unchanged.
 
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
+- **O24 (critical, data loss)** On tables without a primary key, REST
+  `PUT` and `DELETE` on `/:resource/record` updated or deleted **every row**
+  (the generated SQL had no `WHERE`). Those routes now answer the 404
+  checklist, as GraphQL, gRPC and OpenAPI already omitted these operations,
+  and the query builders refuse any update or delete without key
+  conditions.
 - **O20** REST create/update on dialects that don't return rows (sqlite3,
   mysql, oracledb, redshift) answered `204` even when the database rejected
   the write (e.g. a duplicate key). They now answer `500`.

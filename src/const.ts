@@ -249,6 +249,9 @@ export const BAD_CONFIG_COMPLEX_RESOURCE =
 
 export const BAD_GRPC_BIND = "gRPC Service not bound to ports";
 
+export const REFUSED_UNKEYED_WRITE =
+  "refusing to build an update/delete without key conditions: it would apply to every row";
+
 export const SOFT_DELETE_REMOVED =
   "ENABLE_HARD_DELETE=false (soft delete) was removed in 2.0: DELETE always removes records. To keep records, remove delete permission for the resource (resourcePermissions: permit().create().read().update()) and flag records with an update instead (e.g. PUT { active: false }). Unset ENABLE_HARD_DELETE to start.";
 

@@ -226,6 +226,9 @@ export const toUpdateQuery =
       { pk: {}, values: {} }
     );
 
+    if (!Object.keys(pk).length) {
+      throw new Error(cnst.REFUSED_UNKEYED_WRITE);
+    }
     return db(sqlSchemaResource(schemaResource))
       .where(pk) // pull only keys from query || ensure it's being done upstream
       .update(values, supportsReturn ? context.fields : undefined); // remove keys & cannot update fields from query && fields exists. was set in generic
@@ -256,6 +259,9 @@ export const toDeleteQuery =
     // relied on it by not passing `hardDelete`.
     if (!hardDelete) {
       throw new Error(cnst.SOFT_DELETE_REMOVED);
+    }
+    if (!Object.keys(pk).length) {
+      throw new Error(cnst.REFUSED_UNKEYED_WRITE);
     }
     return db(sqlSchemaResource(schemaResource)).where(pk).delete();
   };

@@ -45,12 +45,16 @@ export const serviceView =
 
     const permit = permitted(permissions)(resource, operation);
 
-    // only process for /service & /debug, resource && CRUD operation exists, and 404 trailing slashes
+    // only process for /service & /debug, resource && CRUD operation exists, and 404 trailing slashes.
+    // `/record` routes need a primary key: without one an update/delete has
+    // no key condition and would apply to every row (O24); GraphQL, gRPC and
+    // OpenAPI already omit these operations for keyless resources
     if (
       (category !== "service" && category !== "debug") ||
       !operations.has(j({ method, record })) ||
       !permit ||
       !resourcesMap.hasOwnProperty(resource) ||
+      (record && !resourcesMap[resource].meta.uniqueKeyComponents.length) ||
       uniqueResource("/record/", ctx.path) // no trailing slash
     ) {
       ctx.response.status = HTTP_STATUS.NOT_FOUND;

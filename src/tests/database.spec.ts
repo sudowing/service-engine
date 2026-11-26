@@ -239,6 +239,24 @@ describe("database", () => {
       ).to.equal("select [name] from [public].[places] where [id] = 1");
     });
 
+    it("refuses updates and deletes without key conditions (O24)", () => {
+      const { base } = setup("pg");
+      expect(() =>
+        database.toUpdateQuery([])({
+          ...base,
+          query: { name: "z" },
+          context: { fields: ["name"] },
+        } as any)
+      ).to.throw(/without key conditions/);
+      expect(() =>
+        database.toDeleteQuery([])({
+          ...base,
+          query: { name: "z" },
+          hardDelete: true,
+        } as any)
+      ).to.throw(/without key conditions/);
+    });
+
     it("hard deletes by key, and refuses the removed soft delete (O15)", () => {
       const { base } = setup("pg");
       const hard = database.toDeleteQuery(["id"])({
