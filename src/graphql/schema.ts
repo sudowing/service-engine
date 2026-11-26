@@ -394,21 +394,23 @@ export const gqlSchema = async ({
         }
     `;
 
+  // the complete SDL: published at GET /schema and used to build the schema
+  // (1.x published it without the Mutation type: O28)
+  const sdl = mutation.length
+    ? [typeDefsString, NEW_LINE, mutationSchema].join(NEW_LINE)
+    : typeDefsString;
+
   let typeDefs;
   try {
-    typeDefs = gql(
-      mutation.length
-        ? [typeDefsString, NEW_LINE, mutationSchema].join(NEW_LINE)
-        : typeDefsString
-    );
+    typeDefs = gql(sdl);
   } catch (err) {
-    fs.writeFileSync("schema.error.typeDefsString.txt", typeDefsString);
+    fs.writeFileSync("schema.error.typeDefsString.txt", sdl);
     fs.writeFileSync("schema.error.json", JSON.stringify({ err }));
     throw err;
   }
 
   return {
-    typeDefsString,
+    typeDefsString: sdl,
     typeDefs,
   };
 };

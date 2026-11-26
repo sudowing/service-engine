@@ -119,6 +119,8 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   checklist, as GraphQL, gRPC and OpenAPI already omitted these operations,
   and the query builders refuse any update or delete without key
   conditions.
+- **O28** `GET /schema` published the GraphQL SDL without the `Mutation`
+  type. It now publishes the complete SDL the server uses.
 - **O20** REST create/update on dialects that don't return rows (sqlite3,
   mysql, oracledb, redshift) answered `204` even when the database rejected
   the write (e.g. a duplicate key). They now answer `500`.

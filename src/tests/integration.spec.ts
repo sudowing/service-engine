@@ -166,9 +166,11 @@ function integrationSuite(dialect: TDialect) {
     });
 
     it("publishes the GraphQL schema, proto, openapi & resource reports", async () => {
-      expect((await http("GET", "/schema")).text).to.contain(
-        `Search${N}Users(`
-      );
+      const sdl = (await http("GET", "/schema")).text;
+      expect(sdl).to.contain(`Search${N}Users(`);
+      // mutations were missing from the published SDL (O28)
+      expect(sdl).to.contain("type Mutation {");
+      expect(sdl).to.contain(`Create${N}Users(`);
       expect((await http("GET", "/proto")).text).to.contain(
         "service TestApp {"
       );
