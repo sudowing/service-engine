@@ -10,6 +10,7 @@ import { knex, type Knex } from "knex";
 import "mocha";
 
 import { ignite, permit } from "../index";
+import { transformNameforResolver } from "../utils";
 
 // A resource is published only as far as its permissions allow, and the same
 // on every interface: REST (service & debug), OpenAPI, GraphQL (schema and
@@ -134,7 +135,7 @@ describe("permissions: publication on every interface", function () {
 
   /** what each interface actually publishes / allows for one resource */
   const observe = async (svc: IService, resource: string) => {
-    const T = pascal(resource.replace(/^_/, ""));
+    const T = transformNameforResolver(resource);
     const status = async (method: string, url: string, body?: any) =>
       (
         await fetch(svc.base + url, {
@@ -251,6 +252,10 @@ describe("permissions: publication on every interface", function () {
         });
         await db("subonly").insert({ id: 7, name: "s" });
         resourcePermissions["_subonly"] = permit().none();
+        // views: read-only by default; writable with an explicit entry
+        await db.raw("create view readonly_view as select id, name from p15");
+        await db.raw("create view granted_view as select id, name from p15");
+        resourcePermissions["_granted_view"] = permit().crud();
         // explicitly published over a hidden subresource
         resourcePermissions["_inherit:_subonly"] = permit().read();
         // explicit full grant: complex resources still only publish search
@@ -382,6 +387,28 @@ describe("permissions: publication on every interface", function () {
       expect(data.SearchInherit_subquery_Subonly.data).to.deep.equal([
         { id: 7, name: "s" },
       ]);
+    });
+  });
+
+  describe("views (O29)", () => {
+    it("are read-only on every interface by default", async () => {
+      // views have no primary key: search is their only read operation
+      expectEverywhere(await observe(matrix, "_readonly_view"), ["search"]);
+      const write = await fetch(`${matrix.base}/service/_readonly_view`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: 9, name: "v" }),
+      });
+      expect(write.status).to.equal(404);
+    });
+
+    it("are writable when granted explicitly", async () => {
+      const T = "GrantedView";
+      expect(matrix.mutation.has(`Create${T}`)).to.equal(true);
+      expect(matrix.proto).to.contain(`rpc Create${T}(`);
+      expect(
+        matrix.openapi.paths["/matrix/service/_granted_view"]
+      ).to.have.property("post");
     });
   });
 

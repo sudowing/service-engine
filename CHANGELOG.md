@@ -130,6 +130,14 @@ category, request ids and log events are unchanged.
   table). Startup logs a warning naming each complex resource held back
   by this rule and the permission that would publish it.
 
+- **O29** Views and materialized views are read-only on every interface
+  unless they have their own permission entry. 1.x omitted their writes
+  from OpenAPI only; REST, GraphQL and gRPC still offered create (and, for
+  keyed views, update / delete), which failed with database errors on
+  read-only views, including PostGIS's own `geometry_columns` /
+  `geography_columns`. Updatable views (e.g. in Postgres) can be granted
+  writes explicitly.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O24 (critical, data loss)** On tables without a primary key, REST

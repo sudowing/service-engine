@@ -1075,6 +1075,9 @@ export interface IPublication {
  * subresource's data, so it also needs the subresource to be searchable,
  * unless the complex resource has its own permission entry (an explicit
  * decision to publish it, e.g. aggregates over a hidden table).
+ *
+ * Views and materialized views are read-only unless they have their own
+ * permission entry (e.g. a Postgres updatable view granted writes).
  * @param {ts.IConfigServicePermission} permissions
  * @param {*} dbResources survey results by resource name
  * @returns {(name: string) => IPublication}
@@ -1103,12 +1106,17 @@ export const publicationPolicy =
       dbResources[getFirstIfSeparated(name)] || {}
     );
     const keyed = columns.some((column) => column.primarykey);
+    const isView = ["view", "materialized view"].includes(
+      columns[0]?.resource_type
+    );
+    const writable =
+      !isView || permissions.resourcePermissions[name] !== undefined;
     const published = {
-      create: allow(name, "create"),
+      create: writable && allow(name, "create"),
       search: allow(name, "read"),
       read: keyed && allow(name, "read"),
-      update: keyed && allow(name, "update"),
-      delete: keyed && allow(name, "delete"),
+      update: keyed && writable && allow(name, "update"),
+      delete: keyed && writable && allow(name, "delete"),
     };
     return { ...published, any: Object.values(published).some(Boolean) };
   };
