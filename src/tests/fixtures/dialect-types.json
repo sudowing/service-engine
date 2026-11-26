@@ -2522,12 +2522,12 @@
     },
     "boolean": {
       "joi": {
-        "type": "number",
+        "type": "boolean",
         "rules": [],
         "invalid": []
       },
-      "graphql": "Float",
-      "proto": "uint32"
+      "graphql": "Boolean",
+      "proto": "bool"
     },
     "character varying(25)": {
       "joi": {

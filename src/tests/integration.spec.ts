@@ -661,6 +661,156 @@ function integrationSuite(dialect: TDialect) {
     });
   });
 
+  if (dialect === "sqlite3") {
+    // O17: boolean columns publish true/false on every interface; 1/0/"1"/"0"
+    // are accepted (unpublished); anything else is rejected
+    describe("SQLite booleans", () => {
+      const loadClient = (protoText: string) => {
+        const file = join(dir, `bool-${Math.random()}.proto`);
+        writeFileSync(file, protoText);
+        const pkg: any = grpc.loadPackageDefinition(
+          protoLoader.loadSync(file, { keepCase: true })
+        ).service;
+        return new pkg.TestApp(
+          `127.0.0.1:${grpcPort}`,
+          grpc.credentials.createInsecure()
+        );
+      };
+      const call = (c: any, method: string, args: any): Promise<any> =>
+        new Promise((resolve, reject) =>
+          c[method](args, (err, resp) => (err ? reject(err) : resolve(resp)))
+        );
+      const activeOf = async (id: number) =>
+        (await rest("GET", `/service/${P}users/record?id=${id}&|fields=active`))
+          .json.active;
+
+      it("publishes boolean in OpenAPI, GraphQL and the proto", async () => {
+        const openapi = (await http("GET", "/openapi")).json;
+        expect(
+          openapi.components.schemas.Users.properties.active.type
+        ).to.equal("boolean");
+        const intro = await gql(
+          `{ __type(name: "Users") { fields { name type { name } } } }`
+        );
+        expect(
+          intro.json.data.__type.fields.find(({ name }) => name === "active")
+            .type.name
+        ).to.equal("Boolean");
+        expect((await http("GET", "/proto")).text).to.contain(
+          "optional bool active"
+        );
+      });
+
+      it("returns true/false, not 1/0", async () => {
+        const { json } = await rest(
+          "GET",
+          `/service/${P}users?|fields=id,active&|orderBy=id`
+        );
+        expect(json).to.deep.equal([
+          { id: 1, active: true },
+          { id: 2, active: false },
+          { id: 3, active: true },
+        ]);
+      });
+
+      it('REST accepts true/false, and 1/0/"1"/"0" as alternatives', async () => {
+        const cases: [unknown, boolean][] = [
+          [true, true],
+          [false, false],
+          [1, true],
+          [0, false],
+          ["1", true],
+          ["0", false],
+        ];
+        for (const [i, [value, stored]] of cases.entries()) {
+          const id = 70 + i;
+          const res = await rest("POST", `/service/${P}users`, {
+            body: { id, handle: "b", active: value },
+          });
+          expect(res.status, JSON.stringify(value)).to.equal(204);
+          expect(await activeOf(id), JSON.stringify(value)).to.equal(stored);
+        }
+      });
+
+      it("REST rejects values that are not booleans", async () => {
+        for (const value of [2, -3.5, "yes", "t"]) {
+          const res = await rest("POST", `/service/${P}users`, {
+            body: { id: 80, handle: "b", active: value },
+          });
+          expect(res.status, JSON.stringify(value)).to.equal(400);
+          expect(res.json.errorType).to.equal("validation_error");
+        }
+        expect(
+          (await rest("GET", `/service/${P}users/record?id=80`)).status
+        ).to.equal(404);
+      });
+
+      it("REST search filters with true/false or 1/0", async () => {
+        for (const value of ["true", "1"]) {
+          const { json } = await rest(
+            "GET",
+            `/service/${P}users?active=${value}&id.lte=3&|fields=id&|orderBy=id`
+          );
+          expect(ids(json), value).to.deep.equal([1, 3]);
+        }
+        for (const value of ["false", "0"]) {
+          const { json } = await rest(
+            "GET",
+            `/service/${P}users?active=${value}&id.lte=3&|fields=id`
+          );
+          expect(ids(json), value).to.deep.equal([2]);
+        }
+      });
+
+      it("GraphQL takes and returns Boolean", async () => {
+        const create = await gql(
+          `mutation { Create${N}Users(payload: [{ id: 90, handle: "g", active: false }]) { data { success } } }`
+        );
+        expect(create.json.errors).to.equal(undefined);
+        const read = await gql(
+          `{ Read${N}Users(payload: { id: 90 }) { data { active } } Search${N}Users(payload: { equal: { active: true } }, context: { orderBy: "id" }) { data { id } } }`
+        );
+        expect(read.json.data[`Read${N}Users`].data.active).to.equal(false);
+        expect(
+          ids(read.json.data[`Search${N}Users`].data).filter((id) => id <= 3)
+        ).to.deep.equal([1, 3]);
+
+        // 1/0 are not part of the GraphQL contract
+        const numeric = await gql(
+          `mutation { Create${N}Users(payload: [{ id: 91, handle: "g", active: 1 }]) { data { success } } }`
+        );
+        expect(numeric.json.errors[0].extensions.code).to.equal(
+          "GRAPHQL_VALIDATION_FAILED"
+        );
+      });
+
+      it("gRPC takes and returns bool; clients on the old uint32 proto keep working", async () => {
+        const proto = (await http("GET", "/proto")).text;
+        const current = loadClient(proto);
+        await call(current, `Create${N}Users`, {
+          payload: [{ id: 95, handle: "r", active: true }],
+        });
+        expect(
+          (await call(current, `Read${N}Users`, { id: 95 })).active
+        ).to.equal(true);
+
+        // 1.x published `uint32 active`; same wire encoding as bool
+        const legacy = loadClient(
+          proto.replace(/optional bool active/g, "optional uint32 active")
+        );
+        await call(legacy, `Create${N}Users`, {
+          payload: [{ id: 96, handle: "r", active: 0 }],
+        });
+        expect(
+          (await call(legacy, `Read${N}Users`, { id: 95 })).active
+        ).to.equal(1);
+        expect(await activeOf(96)).to.equal(false);
+        current.close();
+        legacy.close();
+      });
+    });
+  }
+
   if (dialect === "pg") {
     describe("PostGIS", () => {
       it("searches by bounding box and returns GeoJSON", async () => {

@@ -158,6 +158,34 @@ export const transformGeoRecords = (
 };
 
 /**
+ * @description Returns boolean columns stored as 0/1 (SQLite) as true/false,
+ * matching their published boolean type. Only numeric values in fields the
+ * report types as boolean are converted; nulls pass through.
+ * @param {ts.IValidatorInspectorReport} report
+ * @param {*} records
+ */
+export const transformBooleanRecords = (
+  report: ts.IValidatorInspectorReport,
+  records: any
+) => {
+  if (!Array.isArray(records) || !records.length) return records;
+
+  const booleanFields = Object.keys(records[0]).filter(
+    (field) => report[field] && report[field].type === "boolean"
+  );
+  if (!booleanFields.length) return records;
+
+  return records.map((record) => {
+    for (const field of booleanFields) {
+      if (typeof record[field] === "number") {
+        record[field] = record[field] !== 0;
+      }
+    }
+    return record;
+  });
+};
+
+/**
  * @description One database resource (table, view, materialized view), or a
  * complex resource (one resource queried over the results of another).
  * Turns service calls from every interface into validated knex queries.
@@ -373,12 +401,18 @@ export class Resource implements ts.IClassResource {
 
   /**
    * @description Post-processes database records before they are returned.
-   * PostGIS geometries arrive as WKB and are converted to GeoJSON.
+   * PostGIS geometries arrive as WKB and are converted to GeoJSON; SQLite
+   * booleans arrive as 0/1 and are returned as true/false.
    * @param {any[]} records
    */
   transformRecords(records: any[]) {
-    return this.db.client.config.client === "pg"
-      ? transformGeoRecords(this.report.search, records)
-      : records;
+    switch (this.db.client.config.client) {
+      case "pg":
+        return transformGeoRecords(this.report.search, records);
+      case "sqlite3":
+        return transformBooleanRecords(this.report.search, records);
+      default:
+        return records;
+    }
   }
 }

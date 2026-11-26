@@ -5,7 +5,12 @@ import knexPostgis from "knex-postgis";
 import "mocha";
 import sinon from "sinon";
 
-import { Resource, genericResourceCall, transformGeoRecords } from "../class";
+import {
+  Resource,
+  genericResourceCall,
+  transformBooleanRecords,
+  transformGeoRecords,
+} from "../class";
 import * as cnst from "../const";
 
 const validator = Joi.object({
@@ -320,6 +325,22 @@ describe("class", () => {
       expect(resource.transformRecords([{ id: 1, geom: null }])).to.deep.equal([
         { id: 1, geom: null },
       ]);
+    });
+
+    it("returns 0/1 boolean columns as true/false (sqlite)", () => {
+      const report: any = { on: { type: "boolean" }, n: { type: "number" } };
+      expect(
+        transformBooleanRecords(report, [
+          { on: 1, n: 1 },
+          { on: 0, n: 0 },
+          { on: null, n: 2 },
+        ])
+      ).to.deep.equal([
+        { on: true, n: 1 },
+        { on: false, n: 0 },
+        { on: null, n: 2 },
+      ]);
+      expect(transformBooleanRecords(report, 3)).to.equal(3);
     });
 
     it("leaves non-array results (delete counts) untouched", () => {

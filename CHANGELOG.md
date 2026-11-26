@@ -85,6 +85,21 @@ category, request ids and log events are unchanged.
   handle the failure. `ignite()` now resolves once the gRPC port is bound,
   so a bind failure rejects it instead of exiting the process afterwards.
 
+- **O17** SQLite `boolean` columns are booleans on every interface. 1.x
+  typed them as numbers (GraphQL `Float`, proto `uint32`), rejected
+  `true` / `false`, and accepted and stored any number (`2`, `-3.5`).
+
+  | | 1.x | 2.0 |
+  |---|---|---|
+  | published type | number (`Float` / `uint32`) | boolean (OpenAPI `boolean`, GraphQL `Boolean`, proto `bool`) |
+  | accepted input | any number | `true` / `false`; REST also accepts `1`, `0`, `"1"`, `"0"` (undocumented) |
+  | other values (`2`, `-3.5`, `"yes"`) | stored | rejected (`400` / validation error) |
+  | responses | `1` / `0` | `true` / `false` |
+
+  gRPC `bool` shares `uint32`'s wire encoding, so clients built from the
+  1.x `.proto` keep sending and reading `1` / `0`. GraphQL accepts only
+  `Boolean`. MySQL and Oracle booleans are unchanged (still numeric).
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O20** REST create/update on dialects that don't return rows (sqlite3,

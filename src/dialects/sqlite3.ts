@@ -33,9 +33,13 @@ export const joiBase = (type: string) => {
     case "double precision":
     case "float":
       return Joi.number();
+    case "boolean":
+      // SQLite stores booleans as 0/1. The published contract is boolean;
+      // 1/0/"1"/"0" are accepted as unpublished alternatives. Anything else
+      // (e.g. 2) is rejected instead of being stored in a boolean column.
+      return Joi.boolean().truthy(1, "1").falsy(0, "0");
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return Joi.number();
@@ -82,9 +86,10 @@ export const toSchemaScalar = (type: string) => {
     case "double precision":
     case "float":
       return "Float";
+    case "boolean":
+      return "Boolean";
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return "Float";
@@ -131,9 +136,12 @@ export const toProtoScalar = (type: string) => {
     case "double precision":
     case "float":
       return "uint32";
+    case "boolean":
+      // same varint wire encoding as the previous uint32: clients built from
+      // the old .proto keep sending/reading 1/0
+      return "bool";
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return "uint32";
