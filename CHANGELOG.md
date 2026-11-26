@@ -25,7 +25,8 @@ category, request ids and log events are unchanged.
   graphql-scalars. `apolloServer` is now an `@apollo/server` instance (it
   still has `graphqlPath`).
 - @grpc/grpc-js 1.14, @grpc/proto-loader 0.8; joi 18; change-case 5;
-  sqlite3 6.
+  sqlite3 5.1.7 (6.x prebuilt binaries need glibc >= 2.38: they fail to
+  load on Debian 12, Ubuntu 22.04, RHEL 9 and Amazon Linux 2023).
 - The generated `.proto` uses `optional` where it used `required`. proto3
   does not allow `required`, and protobufjs 7 / protoc reject it. Field
   numbers and the wire format are unchanged; clients built from the
