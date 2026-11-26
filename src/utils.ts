@@ -1069,6 +1069,12 @@ export interface IPublication {
  * @description Builds the publication policy for a service. Operations need
  * the resource's permission (resource entry, else system); single-record
  * operations (read / update / delete) also need a primary key.
+ *
+ * Complex resources (`top:sub`) only publish search: their other operations
+ * act on the top resource's table directly. Search exposes the
+ * subresource's data, so it also needs the subresource to be searchable,
+ * unless the complex resource has its own permission entry (an explicit
+ * decision to publish it, e.g. aggregates over a hidden table).
  * @param {ts.IConfigServicePermission} permissions
  * @param {*} dbResources survey results by resource name
  * @returns {(name: string) => IPublication}
@@ -1077,6 +1083,22 @@ export const publicationPolicy =
   (permissions: ts.IConfigServicePermission, dbResources: any) =>
   (name: string): IPublication => {
     const allow = permitted(permissions);
+    if (name.includes(":")) {
+      const subResource = name.split(":")[1];
+      const explicit = permissions.resourcePermissions[name] !== undefined;
+      const search =
+        allow(name, "read") &&
+        (explicit ||
+          publicationPolicy(permissions, dbResources)(subResource).search);
+      return {
+        create: false,
+        search,
+        read: false,
+        update: false,
+        delete: false,
+        any: search,
+      };
+    }
     const columns: any[] = Object.values(
       dbResources[getFirstIfSeparated(name)] || {}
     );

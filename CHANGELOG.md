@@ -121,6 +121,15 @@ category, request ids and log events are unchanged.
   resource's subquery argument uses them). Generated client code loses
   types for resources that had no usable operation.
 
+- **O25** Complex resources (`top:sub`) can no longer reach data their
+  resources' permissions don't allow. They publish only search (their
+  create / read / update / delete acted directly on the top resource's
+  table, bypassing its permissions), and search is published only when the
+  subresource is readable, unless the complex resource has its own
+  permission entry (an explicit decision, e.g. aggregates over a hidden
+  table). Startup logs a warning naming each complex resource held back
+  by this rule and the permission that would publish it.
+
 ### Fixed
 Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - **O24 (critical, data loss)** On tables without a primary key, REST

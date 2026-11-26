@@ -20,7 +20,11 @@ import { gqlModule } from "./graphql";
 import { grpcModule } from "./grpc";
 import { serviceRouters } from "./rest";
 
-import { genDatabaseResourceValidators, permitted } from "./utils";
+import {
+  genDatabaseResourceValidators,
+  permitted,
+  publicationPolicy,
+} from "./utils";
 
 const PROTO_PATH = join(__dirname, "service.proto");
 
@@ -246,6 +250,25 @@ export const prepare = async ({
       ]);
     }
   );
+
+  // complex resources expose their subresource's data: without their own
+  // permission entry they are only published when the subresource is
+  const policy = publicationPolicy(permissions, dbResources);
+  for (const [resourceName] of Resources) {
+    const name = resourceName as string;
+    if (!name.includes(":") || policy(name).search) continue;
+    const subResource = name.split(":")[1];
+    if (
+      permissions.resourcePermissions[name] === undefined &&
+      permitted(permissions)(name, "read") &&
+      !policy(subResource).search
+    ) {
+      logger.warn(
+        { complexResource: name, subResource },
+        `complex resource not published: its subresource is not readable. Grant it explicitly to publish it: resourcePermissions: { "${name}": permit().read() }`
+      );
+    }
+  }
 
   const { AppModule } = await gqlModule({
     dbResources,

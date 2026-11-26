@@ -251,13 +251,36 @@ describe("permissions: publication on every interface", function () {
         });
         await db("subonly").insert({ id: 7, name: "s" });
         resourcePermissions["_subonly"] = permit().none();
+        // explicitly published over a hidden subresource
+        resourcePermissions["_inherit:_subonly"] = permit().read();
+        // explicit full grant: complex resources still only publish search
+        resourcePermissions["_p15:_inherit"] = permit().crud();
       },
       {
         resourcePermissions,
         complexResources: [
+          // explicitly granted: published over the hidden _subonly
           {
             topResourceName: "_inherit",
             subResourceName: "_subonly",
+            calculatedFields: {},
+          },
+          // no entry, hidden subresource: not published
+          {
+            topResourceName: "_p15",
+            subResourceName: "_p0",
+            calculatedFields: {},
+          },
+          // no entry, readable subresource: published
+          {
+            topResourceName: "_p15",
+            subResourceName: "_p2",
+            calculatedFields: {},
+          },
+          // explicit crud: search only
+          {
+            topResourceName: "_p15",
+            subResourceName: "_inherit",
             calculatedFields: {},
           },
         ],
@@ -359,6 +382,81 @@ describe("permissions: publication on every interface", function () {
       expect(data.SearchInherit_subquery_Subonly.data).to.deep.equal([
         { id: 7, name: "s" },
       ]);
+    });
+  });
+
+  describe("complex resources (O25)", () => {
+    const complexOps = (svc: IService, name: string, T: string) => {
+      const path = svc.openapi.paths[`/${svc.name}/service/${name}`] || {};
+      const record =
+        svc.openapi.paths[`/${svc.name}/service/${name}/record`] || {};
+      return {
+        openapi: [
+          path.get && "search",
+          path.post && "create",
+          record.get && "read",
+          record.put && "update",
+          record.delete && "delete",
+        ].filter(Boolean),
+        graphql: ["Search", "Read", "Create", "Update", "Delete"]
+          .filter((op) => svc.query.has(op + T) || svc.mutation.has(op + T))
+          .map((op) => op.toLowerCase()),
+        proto: ["Search", "Read", "Create", "Update", "Delete"]
+          .filter((op) => svc.proto.includes(`rpc ${op}${T}(`))
+          .map((op) => op.toLowerCase()),
+      };
+    };
+    const restStatus = async (svc: IService, method: string, url: string) =>
+      (
+        await fetch(svc.base + url, {
+          method,
+          headers: { "content-type": "application/json" },
+          body: method === "GET" ? undefined : JSON.stringify({ id: 50 }),
+        })
+      ).status;
+
+    it("are not published over a hidden subresource without their own entry", async () => {
+      expect(complexOps(matrix, "_p15:_p0", "P15_subquery_P0")).to.deep.equal({
+        openapi: [],
+        graphql: [],
+        proto: [],
+      });
+      expect(await restStatus(matrix, "GET", "/service/_p15:_p0")).to.equal(
+        404
+      );
+      expect(matrix.types.has("inP0")).to.equal(false);
+    });
+
+    it("are published over a readable subresource", async () => {
+      expect(complexOps(matrix, "_p15:_p2", "P15_subquery_P2")).to.deep.equal({
+        openapi: ["search"],
+        graphql: ["search"],
+        proto: ["search"],
+      });
+      expect(await restStatus(matrix, "GET", "/service/_p15:_p2")).to.equal(
+        200
+      );
+    });
+
+    it("only ever publish search, even with an explicit full grant", async () => {
+      expect(
+        complexOps(matrix, "_p15:_inherit", "P15_subquery_Inherit")
+      ).to.deep.equal({
+        openapi: ["search"],
+        graphql: ["search"],
+        proto: ["search"],
+      });
+      for (const [method, url] of [
+        ["POST", "/service/_p15:_inherit"],
+        ["GET", "/service/_p15:_inherit/record?id=1"],
+        ["PUT", "/service/_p15:_inherit/record?id=1"],
+        ["DELETE", "/service/_p15:_inherit/record?id=1"],
+      ]) {
+        expect(await restStatus(matrix, method, url), method).to.equal(404);
+      }
+      expect(
+        await restStatus(matrix, "GET", "/service/_p15:_inherit")
+      ).to.equal(200);
     });
   });
 
