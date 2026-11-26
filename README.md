@@ -719,10 +719,12 @@ npm run bake          # lint:fix, typecheck, test, build
 sqlite3 always runs. Postgres (with PostGIS), Redshift, MySQL, SQL Server and Oracle run against local containers:
 
 ```sh
-./scripts/test-databases.sh up    # Apple `container` (brew install container) or Docker
-npm run test:dialects             # or SE_TEST_DIALECTS=pg,mysql2 npm test
-./scripts/test-databases.sh down
+npm run db:up            # start + prepare (macOS, Linux or Windows)
+npm run test:dialects    # or SE_TEST_DIALECTS=pg,mysql2 npm test
+npm run db:down          # remove the containers (db:status lists them)
 ```
+
+`db:up` uses Apple's `container` runtime (`brew install container`, macOS 26+), Docker or Podman, whichever it finds first (macOS: container, docker, podman; Linux and Windows: docker, podman); set `CONTAINER_CLI` to choose. Postgres/PostGIS and SQL Server publish amd64 images only: Apple silicon runs them through Rosetta and Docker/Podman through their amd64 emulation (on arm64 Linux this needs qemu/binfmt). `node scripts/test-databases.mjs up --dry-run` prints the exact commands. Re-running `db:up` restarts stopped containers and waits until every database answers a query.
 
 There is no local Redshift; the Redshift dialect (its `pg_catalog` survey query and knex's redshift compiler) is exercised against Postgres. Connections can be pointed elsewhere with `SE_TEST_<DIALECT>_HOST|PORT|USER|PASSWORD|DATABASE` (see `src/tests/fixtures/databases.ts`).
 

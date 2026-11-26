@@ -5,19 +5,22 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "scripts": {
-    "build": "rm -rf lib && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "lint": "npm run lint:prettier && npm run lint:eslint",
     "lint:fix": "npm run lint:prettier:fix && npm run lint:eslint:fix",
-    "lint:prettier": "prettier --check 'src/**/*.ts'",
-    "lint:prettier:fix": "prettier --write 'src/**/*.ts'",
+    "lint:prettier": "prettier --check \"src/**/*.ts\"",
+    "lint:prettier:fix": "prettier --write \"src/**/*.ts\"",
     "test": "mocha",
-    "test:coverage": "rm -rf .test-build && tsc --outDir .test-build && c8 mocha --config .mocharc.coverage.json",
+    "test:coverage": "node -e \"require('fs').rmSync('.test-build',{recursive:true,force:true})\" && tsc --outDir .test-build && c8 mocha --config .mocharc.coverage.json",
     "bake": "npm run lint:fix && npm run typecheck && npm run test && npm run build",
     "typecheck": "tsc --noEmit",
     "lint:eslint": "eslint src",
     "lint:eslint:fix": "eslint src --fix",
     "prepack": "npm run build",
-    "test:dialects": "SE_TEST_DIALECTS=all mocha"
+    "test:dialects": "mocha --config .mocharc.dialects.cjs",
+    "db:up": "node scripts/test-databases.mjs up",
+    "db:down": "node scripts/test-databases.mjs down",
+    "db:status": "node scripts/test-databases.mjs status"
   },
   "repository": {
     "type": "git",
