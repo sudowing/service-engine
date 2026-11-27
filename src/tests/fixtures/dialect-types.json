@@ -33,7 +33,7 @@
         "rules": [],
         "invalid": []
       },
-      "graphql": "Float",
+      "graphql": "String",
       "proto": "string"
     },
     "bigserial": {
@@ -491,19 +491,17 @@
         "rules": [],
         "invalid": []
       },
-      "graphql": "Float",
+      "graphql": "String",
       "proto": "string"
     },
     "int8": {
       "joi": {
-        "type": "number",
-        "rules": [
-          "integer"
-        ],
+        "type": "string",
+        "rules": [],
         "invalid": []
       },
-      "graphql": "Float",
-      "proto": "sint32"
+      "graphql": "String",
+      "proto": "string"
     },
     "int8range": {
       "joi": {
@@ -511,7 +509,7 @@
         "rules": [],
         "invalid": []
       },
-      "graphql": "Float",
+      "graphql": "String",
       "proto": "string"
     },
     "integer": {

@@ -902,6 +902,55 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P17: bigint was GraphQL Float: values past 2^53 came back wrong
+    // (...993 as ...992), and keys sent as numbers failed the string
+    // validator, so read / update / delete by a bigint key always failed
+    if (dialect === "pg") {
+      it("handles bigint keys exactly (String)", async () => {
+        const intro = await gql(
+          `{ __type(name: "${N}BigIds") { fields { name type { name ofType { name } } } } }`
+        );
+        expect(
+          Object.fromEntries(
+            intro.json.data.__type.fields.map(({ name, type }) => [
+              name,
+              type.name || type.ofType.name, // keys are non-null wrapped
+            ])
+          )
+        ).to.include({ id: "String", span: "String" });
+
+        const search = await gql(
+          `{ Search${N}BigIds(context: { orderBy: "id" }) { data { id span } } }`
+        );
+        expect(search.json.data[`Search${N}BigIds`].data).to.deep.equal([
+          { id: "42", span: "[1,10)" },
+          { id: "9007199254740993", span: "[5,6)" },
+        ]);
+
+        for (const id of ["42", "9007199254740993"]) {
+          const read = await gql(
+            `{ Read${N}BigIds(payload: { id: "${id}" }) { data { id label } } }`
+          );
+          expect(read.json.errors, id).to.equal(undefined);
+          expect(read.json.data[`Read${N}BigIds`].data.id).to.equal(id);
+        }
+        const update = await gql(
+          `mutation { Update${N}BigIds(keys: { id: "9007199254740993" }, payload: { label: "renamed" }) { data { id label } } }`
+        );
+        expect(update.json.data[`Update${N}BigIds`].data).to.deep.equal({
+          id: "9007199254740993",
+          label: "renamed",
+        });
+
+        // REST and gRPC were already exact; they stay so
+        const rest1 = await rest(
+          "GET",
+          `/service/${P}big_ids/record?id=9007199254740993`
+        );
+        expect(rest1.json.id).to.equal("9007199254740993");
+      });
+    }
+
     // P9: an array element containing the separator was split into two
     // values (`["alpha,bravo"]` matched alpha and bravo)
     it("treats each array element as one value", async () => {

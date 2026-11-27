@@ -68,8 +68,9 @@ export const joiBase = (type: string) => {
       return Joi.string(); // string because of arbitrary presision
     case "int2":
     case "int4":
-    case "int8":
       return Joi.number().integer();
+    case "int8": // bigint's internal name: same as bigint
+      return Joi.string();
     // 8.2. Monetary Types":
     case "money": // bigint in js
       return Joi.string(); // string as it is arbitrary length
@@ -205,8 +206,13 @@ export const toSchemaScalar = (type: string) => {
     // 8.1. Numeric Types":
     case "smallint":
     case "integer":
-    case "bigint":
       return "Float";
+    // String: a bigint is exact only as text. As Float it lost precision
+    // past 2^53 (9007199254740993 came back as ...992), and keys sent as
+    // numbers failed the string validator, so read / update / delete by a
+    // bigint key failed (P17)
+    case "bigint":
+      return "String";
     case "decimal":
     case "numeric":
     case "real":
@@ -219,8 +225,9 @@ export const toSchemaScalar = (type: string) => {
       return "String";
     case "int2":
     case "int4":
-    case "int8":
       return "Float";
+    case "int8": // bigint's internal name: same as bigint
+      return "String";
     // 8.2. Monetary Types":
     case "money": // bigint in js
       return "String"; // string as it is arbitrary length
@@ -305,9 +312,10 @@ export const toSchemaScalar = (type: string) => {
     // ignore. default will be string
 
     // 8.17. Range Types":
+    // range values are text ("[1,10)"), which a Float can't represent
     case "int4range":
     case "int8range":
-      return "Float";
+      return "String";
     case "numrange":
     case "* float":
       return "Float";
@@ -358,8 +366,9 @@ export const toProtoScalar = (type: string) => {
       return "uint64";
     case "int2":
     case "int4":
-    case "int8":
       return "sint32";
+    case "int8": // bigint's internal name: same as bigint (sint32 overflowed)
+      return "string";
     // 8.2. Monetary Types":
     case "money": // bigint in js
       return "string"; // string as it is arbitrary length

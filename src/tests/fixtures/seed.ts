@@ -22,6 +22,7 @@ const dropView = async (db: Knex, dialect: TDialect, name: string) => {
 export const seed = async (db: Knex, dialect: TDialect) => {
   await dropView(db, dialect, "i001_post_counts");
   for (const table of [
+    "big_ids",
     "docs",
     "places",
     "ro_items",
@@ -113,6 +114,13 @@ export const seed = async (db: Knex, dialect: TDialect) => {
   }
 
   if (dialect === "pg") {
+    // P17: bigint keys past 2^53 (and range types) on every interface
+    await db.raw(
+      "create table big_ids (id bigint primary key, span int8range, label text)"
+    );
+    await db.raw(
+      "insert into big_ids values (42, '[1,10)', 'small'), (9007199254740993, '[5,6)', 'past 2^53')"
+    );
     await db.raw(
       "create table places (id integer primary key, name varchar(50), pt geometry(Point, 4326), area geometry(Polygon, 4326), home_pt geometry(Point, 4326))"
     );

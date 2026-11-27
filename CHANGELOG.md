@@ -340,6 +340,18 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
+- Postgres `bigint` columns are GraphQL `String` instead of `Float` (P17),
+  as they already were on REST and gRPC (and for `bigint` on SQL Server and
+  Redshift). As `Float`:
+  - values past 2^53 came back wrong (`9007199254740993` as
+    `9007199254740992`), with no error;
+  - reading, updating or deleting a row by a `bigint` key failed for every
+    key, small ones included: the key arrived as a number, the column
+    validates as text, and a string literal isn't a valid `Float`.
+
+  `int4range` / `int8range` (text values like `[1,10)`) are now `String`
+  too. The unused `int8` mapping (Postgres reports `bigint`) now matches
+  `bigint`; it mapped to proto `sint32`, which would overflow.
 - gRPC: JSON columns (Postgres `json`, `jsonb`, `jsonpath`; MySQL `json`)
   are declared `google.protobuf.Value` in the generated proto instead of
   `google.protobuf.Struct` (P11). A Struct can only hold an object, so
