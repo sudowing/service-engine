@@ -116,7 +116,16 @@ export const serviceView = ({
     // insert db, components
     if (serviceResponse.result) {
       if (ctx.get(cnst.HEADER_GET_SQL)) {
-        ctx.set(cnst.HEADER_SQL, serviceResponse.result.sqlString);
+        // header values must be printable ASCII to arrive intact: SQL with
+        // other characters (`handle = '日'`) is sent percent-encoded and
+        // flagged; it used to fail the whole request with a 500
+        const sql = serviceResponse.result.sqlString;
+        if (/^[\t\x20-\x7e]*$/.test(sql)) {
+          ctx.set(cnst.HEADER_SQL, sql);
+        } else {
+          ctx.set(cnst.HEADER_SQL, encodeURIComponent(sql));
+          ctx.set(cnst.HEADER_SQL_ENCODING, "uri-component");
+        }
       }
 
       if (category === "service") {

@@ -281,6 +281,29 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
+- REST query-string edge cases (P12) answer 400 with an explanation
+  instead of a silently wrong result:
+  - a single-value filter sent twice (`handle=alpha&handle=bravo`) used to
+    search for `'alpha,bravo'`. Multi-value operators (`in`, `not_in`)
+    still combine repeated keys;
+  - a repeated `|page`, `|limit`, `|separator` or `|distinct`;
+  - an `orderBy` direction other than `asc` / `desc` (any case) used to
+    sort ascending; `id:DESC` now sorts descending;
+  - an empty number (`id=`) used to search for 0;
+  - an empty list item (`id.in=1,,2`, or a GraphQL / gRPC range missing a
+    bound, which became `between 1 and 0`).
+
+  These used to answer 500 and now work or answer 400:
+  - a repeated `|fields` or `|orderBy` combines into one list (it was a
+    500);
+  - a `geo_*` operator on a column that isn't a geometry column (or on a
+    non-PostGIS database) answers 400 "not a geometry column" (it was a
+    500);
+  - `x-get-sql` with SQL that isn't plain ASCII sends `x-sql`
+    percent-encoded with `x-sql-encoding: uri-component` (the request
+    failed with a 500).
+
+  `.null` / `.not_null` ignore the value.
 - `page` and `limit` must be whole numbers of 1 or more on every interface
   (P8); anything else answers 400 `context_errors` (GraphQL
   `BAD_USER_INPUT`, gRPC `INVALID_ARGUMENT`). The message names the rule,

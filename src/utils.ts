@@ -54,7 +54,8 @@ export const castString = (arg) => String(arg);
  * @returns
  */
 export const castNumber = (arg) => {
-  const n = Number(arg);
+  // an empty value is not 0 (`id=` used to search for id 0)
+  const n = typeof arg === "string" && arg.trim() === "" ? NaN : Number(arg);
   return !Number.isNaN(n)
     ? n
     : `number conversion failed to provide meaningful value (${arg} = NaN)`;
@@ -369,16 +370,24 @@ export const contextTransformer = (attribute, input) => {
     case cnst.SEPARATOR:
     case cnst.SEPERATOR: // legacy spelling
       return input.toString();
+    // a repeated REST key (`|fields=a&|fields=b`) arrives as an array: lists
+    // combine
     case cnst.FIELDS:
-      return input.split(cnst.COMMA);
+      return [input].flat().join(cnst.COMMA).split(cnst.COMMA);
     case cnst.ORDERBY:
-      return input.split(cnst.COMMA).map((fieldAndDirection) => {
-        const [column, direction] = fieldAndDirection.split(cnst.COLON);
-        return {
-          column,
-          order: direction && cnst.DESC === direction ? direction : cnst.ASC,
-        };
-      });
+      return [input]
+        .flat()
+        .join(cnst.COMMA)
+        .split(cnst.COMMA)
+        .map((fieldAndDirection) => {
+          const [column, direction] = fieldAndDirection.split(cnst.COLON);
+          // `desc` / `DESC`; anything but asc / desc is rejected by the
+          // context parser (it used to sort ascending silently)
+          return {
+            column,
+            order: direction ? direction.toLowerCase() : cnst.ASC,
+          };
+        });
     case cnst.DISTINCT:
       return !!castBoolean(input);
     case cnst.PAGE:
@@ -420,8 +429,37 @@ export const searchQueryParser = async (
     const record = { field, rawValue, operation, type };
     const typecast: any = typecastFn(type);
 
+    // geo operators need a geometry column (they used to crash with a 500)
+    if (
+      schema &&
+      operation.startsWith("geo_") &&
+      !schema._invalids?.has(cnst.SYMBOL_GEOQUERY)
+    ) {
+      errors.push({
+        field,
+        error: `'${operation}' operation not supported on '${field}' (not a geometry column)`,
+      });
+      return;
+    }
+
+    // null / not_null take no value
+    if (schema && (operation === cnst.NULL || operation === cnst.NOT_NULL)) {
+      components.push({ ...record, value: undefined });
+      return;
+    }
+
     if (schema && supportMultipleValues(operation)) {
-      const values = rawValue.split(sep).map(typecast);
+      const items = String(rawValue).split(sep);
+      // an empty item (`1,,2`, or a range missing a bound) used to become
+      // 0 for numbers and '' for strings
+      if (items.some((item) => item.trim() === "")) {
+        errors.push({
+          field,
+          error: `'${field}': '${operation}' values can't be empty`,
+        });
+        return;
+      }
+      const values = items.map(typecast);
 
       if (!validArgsforOperation(operation, values))
         errors.push({ field, error: badArgsLengthError(operation, values) });
@@ -517,6 +555,20 @@ export const queryContextParser = (
     // a key sent without a value (`undefined` / `null`) is the same as absent
     if (rawValue === undefined || rawValue === null) return;
     if (context.hasOwnProperty(key)) {
+      // a REST key sent twice arrives as an array: lists combine (above),
+      // single values are ambiguous
+      if (
+        apiType === "REST" &&
+        Array.isArray(rawValue) &&
+        key !== cnst.FIELDS &&
+        key !== cnst.ORDERBY
+      ) {
+        errors.push({
+          field: key,
+          error: `'${key}' was sent more than once; it takes a single value`,
+        });
+        return;
+      }
       let value: any = rawValue;
       if (apiType === "REST") {
         // NEED TO SKIP THIS FOR GRAPHQL & GRPC CALLS -- they'll send the arrays & types
@@ -547,6 +599,20 @@ export const queryContextParser = (
       // add order by and fields values to set to ensure they're all part of the validator
       if (["fields", "orderBy"].includes(key)) {
         // orderBy value is an array of obects. need to map to get the field names
+        if (key === cnst.ORDERBY) {
+          const badDirections = value.filter(
+            ({ order }) => order !== cnst.ASC && order !== cnst.DESC
+          );
+          if (badDirections.length) {
+            errors.push({
+              field: key,
+              error: `'orderBy' direction must be 'asc' or 'desc' (received ${badDirections
+                .map(({ column, order }) => `'${column}:${order}'`)
+                .join(", ")})`,
+            });
+            return;
+          }
+        }
         const values =
           key === "fields" ? value : value.map(({ column }) => column);
         const unsupportedFields = values.filter(

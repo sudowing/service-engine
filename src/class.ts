@@ -381,6 +381,25 @@ export class Resource implements ts.IClassResource {
       return reject(this, operation, requestId, errorType, { errors: error });
     }
 
+    // a REST filter sent twice arrives as an array: multi-value operations
+    // (in, not_in, ...) combine it; a single-value operation can't (it used
+    // to search for the joined text, e.g. handle = 'alpha,bravo')
+    if (apiType === "REST") {
+      const repeated = Object.entries(input.payload || {})
+        .filter(([, value]) => Array.isArray(value))
+        .map(([key]) => util.parseFieldAndOperation(key))
+        .filter(({ operation }) => !util.supportMultipleValues(operation))
+        .map(({ field, operation }) => ({
+          field,
+          error: `'${field}' was sent more than once; the '${operation}' operation takes a single value`,
+        }));
+      if (repeated.length) {
+        return reject(this, operation, requestId, cnst.CONTEXT_ERRORS, {
+          errors: repeated,
+        });
+      }
+    }
+
     // GraphQL & gRPC send arrays for multi-value operations (in, range, ...);
     // normalize them to the REST string form before validation
     const { separator } = context;

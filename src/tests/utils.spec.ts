@@ -429,6 +429,30 @@ describe("utils", () => {
     });
   });
 
+  // P12
+  describe("query-string edge cases", () => {
+    it("castNumber treats an empty value as invalid, not 0", () => {
+      expect(utils.castNumber("")).to.be.a("string").and.contain("NaN");
+      expect(utils.castNumber("  ")).to.be.a("string");
+      expect(utils.castNumber("0")).to.equal(0);
+      expect(utils.castNumber(0)).to.equal(0);
+    });
+
+    it("contextTransformer combines repeated lists and lower-cases directions", () => {
+      expect(utils.contextTransformer("fields", ["a", "b,c"])).to.deep.equal([
+        "a",
+        "b",
+        "c",
+      ]);
+      expect(
+        utils.contextTransformer("orderBy", ["a:DESC", "b"])
+      ).to.deep.equal([
+        { column: "a", order: "desc" },
+        { column: "b", order: "asc" },
+      ]);
+    });
+  });
+
   describe("validate helpers", () => {
     it("derive operation specific validators", async () => {
       const original = mocks.testKeyedTable;

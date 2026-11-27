@@ -450,6 +450,91 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P12: query-string edge cases answered 500 or silently wrong results
+    it("handles repeated keys, sort direction, geo misuse and empty values", async () => {
+      const users = `/service/${P}users?|fields=id`;
+      const errorOf = async (path: string) => {
+        const { status, json } = await rest("GET", path);
+        expect(status, path).to.equal(400);
+        return json.error[0].error;
+      };
+
+      // repeated list context keys combine (were 500)
+      const fields = await rest(
+        "GET",
+        `/service/${P}users?|fields=id&|fields=handle&|orderBy=id`
+      );
+      expect(fields.status).to.equal(200);
+      expect(fields.json[0]).to.have.keys(["id", "handle"]);
+      const orders = await rest("GET", `${users}&|orderBy=handle&|orderBy=id`);
+      expect(ids(orders.json)).to.deep.equal([1, 2, 3]);
+
+      // repeated single values are rejected
+      expect(await errorOf(`${users}&|page=1&|page=2`)).to.equal(
+        "'page' was sent more than once; it takes a single value"
+      );
+      expect(await errorOf(`${users}&handle=alpha&handle=bravo`)).to.equal(
+        "'handle' was sent more than once; the 'equal' operation takes a single value"
+      );
+      // ...but multi-value operations still combine them
+      const combined = await rest(
+        "GET",
+        `${users}&id.in=1&id.in=3&|orderBy=id`
+      );
+      expect(ids(combined.json)).to.deep.equal([1, 3]);
+
+      // sort direction: any case; anything else is rejected (was ignored)
+      const desc = await rest("GET", `${users}&|orderBy=id:DESC`);
+      expect(ids(desc.json)).to.deep.equal([3, 2, 1]);
+      expect(await errorOf(`${users}&|orderBy=id:up`)).to.equal(
+        "'orderBy' direction must be 'asc' or 'desc' (received 'id:up')"
+      );
+
+      // geo operators need a geometry column (was 500)
+      expect(await errorOf(`${users}&handle.geo_bbox=1,2,3,4`)).to.equal(
+        "'geo_bbox' operation not supported on 'handle' (not a geometry column)"
+      );
+
+      // empty values are not 0 (silently searched id 0)
+      expect(await errorOf(`${users}&id=`)).to.match(
+        /^'id': number conversion failed/
+      );
+      expect(await errorOf(`${users}&id.in=1,,2`)).to.equal(
+        "'id': 'in' values can't be empty"
+      );
+      const nulls = await rest("GET", `${users}&score.null=`);
+      expect(nulls.status).to.equal(200);
+
+      const range = await gql(
+        `{ Search${N}Users(payload: { range: { id: { min: 1 } } }) { data { id } } }`
+      );
+      expect(range.json.errors[0].extensions.detail.error).to.deep.equal([
+        { field: "id", error: "'id': 'range' values can't be empty" },
+      ]);
+    });
+
+    // P12: SQL with non-ASCII characters can't be a raw header value (500)
+    it("percent-encodes x-sql when the SQL isn't plain ASCII", async () => {
+      const plain = await rest(
+        "GET",
+        `/service/${P}users?|fields=id&handle=alpha`,
+        {
+          headers: { "x-get-sql": "1" },
+        }
+      );
+      expect(plain.headers.get("x-sql")).to.match(/'alpha'/);
+      expect(plain.headers.get("x-sql-encoding")).to.equal(null);
+
+      const unicode = await rest(
+        "GET",
+        `/service/${P}users?|fields=id&handle=%E6%97%A5`,
+        { headers: { "x-get-sql": "1" } }
+      );
+      expect(unicode.status).to.equal(200);
+      expect(unicode.headers.get("x-sql-encoding")).to.equal("uri-component");
+      expect(decodeURIComponent(unicode.headers.get("x-sql"))).to.contain("日");
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);
