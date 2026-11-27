@@ -809,6 +809,27 @@ function integrationSuite(dialect: TDialect) {
       ]);
     });
 
+    // P6: a mutation selecting only `sql` returned the SQL and reported
+    // success without writing; options.count was ignored without `data`
+    it("always writes mutations and counts without `data`", async () => {
+      const create = await gql(
+        `mutation { Create${N}Users(payload: [{ id: 41, handle: "nodata" }]) { sql } }`
+      );
+      expect(create.json.data[`Create${N}Users`].sql).to.match(/insert/i);
+      expect(await db("users").where({ id: 41 })).to.have.length(1);
+
+      const remove = await gql(
+        `mutation { Delete${N}Users(payload: { id: 41 }) { sql } }`
+      );
+      expect(remove.json.errors).to.equal(undefined);
+      expect(await db("users").where({ id: 41 })).to.have.length(0);
+
+      const counted = await gql(
+        `{ Search${N}Users(payload: { in: { id: [1, 2] } }, options: { count: true }) { count } }`
+      );
+      expect(Number(counted.json.data[`Search${N}Users`].count)).to.equal(2);
+    });
+
     it("accepts GET queries, OPTIONS and the apollo health check", async () => {
       const query = encodeURIComponent(
         "{ service_healthz { serviceVersion } }"

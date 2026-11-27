@@ -230,6 +230,12 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- GraphQL mutations always write (P6). The database call ran only when
+  `data` was selected, so `CreateX(...) { sql }` or `DeleteX(...) { sql }`
+  returned the SQL and reported success without writing anything. A read
+  or search still skips its records query when `data` isn't selected.
+  `options.count` now runs whether or not `data` is selected (it was
+  silently ignored without it).
 - GraphQL: `__typename` and fragments in a selection (P5). Apollo Client
   adds `__typename` to every selection, and the resolver treated every
   name under `data` as a column, so its queries failed with

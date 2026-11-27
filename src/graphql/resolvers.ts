@@ -43,17 +43,18 @@ export const makeServiceResolver =
     const selected = extractSelectedFields(info);
     const { props } = selected;
     let { fields } = selected;
-    const callDatabase = props.includes("data");
+    // mutations always write; a read or search runs its records query only
+    // when `data` is selected (P6: a mutation selecting only `sql` returned
+    // the SQL and reported success without writing)
+    const mutation = ["create", "update", "delete"].includes(operation);
+    const callDatabase = mutation || props.includes("data");
 
     if (!supportsReturn && ["create", "update"].includes(operation)) {
       fields = [];
     }
-    // no columns selected (e.g. only `__typename`): leave `fields` out so
-    // the resource's default fields apply, never `select *`
-    if (
-      fields.length ||
-      (!supportsReturn && ["create", "update"].includes(operation))
-    ) {
+    // no columns selected (e.g. only `__typename`, or no `data`): leave
+    // `fields` out so the resource's default fields apply, never `select *`
+    if (fields.length || (!supportsReturn && mutation)) {
       context.fields = fields;
     }
 
@@ -99,13 +100,15 @@ export const makeServiceResolver =
         const sql = serviceResponse.result.sqlString;
         // the count is built from the validated search query itself and runs
         // alongside it (it used to re-run the whole search pipeline after)
+        // a requested count runs whether or not `data` is selected (P6)
         const countQuery =
-          callDatabase && operation === "search" && options.count
+          operation === "search" && options.count
             ? genCountQuery(resource.db, serviceResponse.result.sql)
             : undefined;
-        const [_records, countRows] = callDatabase
-          ? await Promise.all([serviceResponse.result.sql, countQuery])
-          : [[], undefined];
+        const [_records, countRows] = await Promise.all([
+          callDatabase ? serviceResponse.result.sql : [],
+          countQuery,
+        ]);
         const data =
           !supportsReturn && ["create", "update"].includes(operation)
             ? operation === "update"
