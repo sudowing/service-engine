@@ -5,6 +5,7 @@ import sinon from "sinon";
 
 import * as grpc from "../grpc";
 import { grpcMethodGenerator, withErrorGuard } from "../grpc/methods";
+import { packageDefinitionFromString } from "../grpc/proto";
 
 describe("grpc", () => {
   it("exports the module", () => {
@@ -70,6 +71,35 @@ describe("grpc", () => {
       ).Watch(call);
       expect(call.emit.firstCall.args[0]).to.equal("error");
       expect(call.emit.firstCall.args[1].code).to.equal(GrpcStatus.INTERNAL);
+    });
+  });
+
+  // P14: the package definition is built in memory, with no file on disk
+  describe("packageDefinitionFromString", () => {
+    const proto = (imports: string) => `
+      syntax = "proto3";
+      package service;
+      ${imports}
+      message Row { optional google.protobuf.Struct doc = 1; optional float n = 2; }
+      service App { rpc Get(Row) returns (Row); }`;
+
+    it("builds a loadable definition with well-known type imports", () => {
+      const definition = packageDefinitionFromString(
+        proto('import "google/protobuf/struct.proto";')
+      );
+      expect(definition).to.have.property("service.App");
+      expect(definition).to.have.property("google.protobuf.Struct");
+      expect(Object.keys((definition as any)["service.App"])).to.deep.equal([
+        "Get",
+      ]);
+    });
+
+    it("rejects imports it can't resolve", () => {
+      expect(() =>
+        packageDefinitionFromString(
+          proto('import "google/protobuf/struct.proto"; import "mine/x.proto";')
+        )
+      ).to.throw("unsupported proto import: mine/x.proto");
     });
   });
 

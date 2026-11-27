@@ -239,6 +239,15 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- `ignite()` no longer writes `service.proto` into the package's own
+  directory at startup (P14). It wrote the generated proto next to
+  `setup.js` (inside `node_modules/service-engine/lib` when installed) and
+  loaded it back, so startup failed with `EROFS` / `EACCES` on a read-only
+  filesystem or install (for example Kubernetes `readOnlyRootFilesystem`),
+  and processes sharing one install could overwrite each other's proto. The
+  gRPC package definition is now built from the proto text in memory.
+  `/proto` serves the same text as before. `protobufjs` (already installed
+  through `@grpc/proto-loader`) is now a direct dependency.
 - GraphQL mutations always write (P6). The database call ran only when
   `data` was selected, so `CreateX(...) { sql }` or `DeleteX(...) { sql }`
   returned the SQL and reported success without writing anything. A read

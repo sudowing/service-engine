@@ -1,3 +1,6 @@
+import * as protoLoader from "@grpc/proto-loader";
+import * as protobuf from "protobufjs";
+
 import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
@@ -378,4 +381,35 @@ export const grpcSchema = ({
   return {
     protoString,
   };
+};
+
+/**
+ * @description Builds a gRPC package definition from proto source text, in
+ * memory: nothing is written to or read from disk (P14). Imports of
+ * protobuf's well-known types (`google/protobuf/struct.proto`, ...) resolve
+ * to the definitions bundled with protobufjs, as `loadSync` does; any other
+ * import is an error.
+ * @param {string} protoString
+ * @param {protoLoader.Options} [options]
+ * @returns {protoLoader.PackageDefinition}
+ */
+export const packageDefinitionFromString = (
+  protoString: string,
+  options: protoLoader.Options = {
+    keepCase: true,
+    longs: String,
+    enums: String,
+    bytes: Array,
+  }
+): protoLoader.PackageDefinition => {
+  const root = new protobuf.Root();
+  const { imports = [] } = protobuf.parse(protoString, root, {
+    keepCase: true,
+  });
+  for (const name of imports) {
+    const definition = protobuf.common.get(name);
+    if (!definition) throw new Error(`unsupported proto import: ${name}`);
+    root.addJSON(definition.nested);
+  }
+  return protoLoader.fromJSON(root.toJSON(), options);
 };

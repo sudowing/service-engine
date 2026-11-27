@@ -1,7 +1,3 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-import * as protoLoader from "@grpc/proto-loader";
 import { pascalCase } from "change-case";
 import * as grpc from "@grpc/grpc-js";
 
@@ -20,6 +16,7 @@ import { gqlModule } from "./graphql";
 import { grpcHealthService, readinessCheck, withServedBy } from "./health";
 import { grpcModule } from "./grpc";
 import { withErrorGuard } from "./grpc/methods";
+import { packageDefinitionFromString } from "./grpc/proto";
 import { serviceRouters } from "./rest";
 
 import {
@@ -27,8 +24,6 @@ import {
   permitted,
   publicationPolicy,
 } from "./utils";
-
-const PROTO_PATH = join(__dirname, "service.proto");
 
 /**
  * @description Raised when ignite() cannot start: a db name GraphQL cannot
@@ -327,14 +322,11 @@ export const prepare = async ({
 
   // setup grpc service
 
-  // write schema to proto file with specific path
-  writeFileSync(PROTO_PATH, protoString);
-  const packageDefinition = protoLoader.loadSync(PROTO_PATH, {
-    keepCase: true,
-    longs: String,
-    enums: String,
-    bytes: Array,
-  });
+  // built from the proto text in memory: nothing is written to disk. It
+  // used to write `service.proto` into the package's own directory and load
+  // it back, which fails on a read-only filesystem (EROFS) and races between
+  // processes sharing one install (P14)
+  const packageDefinition = packageDefinitionFromString(protoString);
   const protoService = grpc.loadPackageDefinition(packageDefinition).service;
   const grpcService = new grpc.Server();
   const health = grpcHealthService(checkReadiness, [

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1016,6 +1016,14 @@ function integrationSuite(dialect: TDialect) {
       expect(err.code).to.equal(grpc.status.INVALID_ARGUMENT);
       expect(JSON.parse(err.details).detail.errorType).to.equal(
         "validation_error"
+      );
+    });
+
+    // P14: setup wrote service.proto next to its own module (the package's
+    // lib/ when installed) and loaded it back: EROFS on read-only installs
+    it("serves gRPC without writing a proto file", () => {
+      expect(existsSync(join(__dirname, "..", "service.proto"))).to.equal(
+        false
       );
     });
 
