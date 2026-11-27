@@ -1378,6 +1378,40 @@ export const encodeStruct = (data: { [key: string]: any }) => {
   };
 };
 
+/**
+ * @description Encodes any JSON value as a `google.protobuf.Value` message
+ * (P11): objects, arrays, strings, numbers, booleans and JSON null. A SQL
+ * NULL (`null` / `undefined`) returns `null`, leaving the optional field
+ * unset.
+ * @param {*} value
+ */
+export const encodeValue = (value: any) => {
+  if (value === null || value === undefined) return null;
+  const encode = (v: any): any => {
+    if (v === null || v === undefined) return { nullValue: "NULL_VALUE" };
+    if (Array.isArray(v)) return { listValue: { values: v.map(encode) } };
+    switch (typeof v) {
+      case "number":
+        return { numberValue: v };
+      case "boolean":
+        return { boolValue: v };
+      case "string":
+        return { stringValue: v };
+      case "object":
+        return {
+          structValue: {
+            fields: Object.fromEntries(
+              Object.entries(v).map(([key, item]) => [key, encode(item)])
+            ),
+          },
+        };
+      default:
+        throw new Error(`cannot encode ${typeof v} as google.protobuf.Value`);
+    }
+  };
+  return encode(value);
+};
+
 // the functions below only exist for implementation within `service-engine-docker`
 // it is used in the custom migration feature
 

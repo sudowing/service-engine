@@ -430,10 +430,12 @@ export const toProtoScalar = (type: string) => {
     case "xml":
       return "string";
     // 8.14. JSON Types":
+    // Value, not Struct: a JSON column may hold an array or a scalar, which
+    // a Struct (an object) can't carry (P11)
     case "json":
     case "jsonb":
     case "jsonpath":
-      return "google.protobuf.Struct"; // will want to use JSONB on output
+      return "google.protobuf.Value";
 
     // 8.15. Arrays":
     // ignore. default will be string

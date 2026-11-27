@@ -334,6 +334,15 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
+- gRPC: JSON columns (Postgres `json`, `jsonb`, `jsonpath`; MySQL `json`)
+  are declared `google.protobuf.Value` in the generated proto instead of
+  `google.protobuf.Struct` (P11). A Struct can only hold an object, so
+  other JSON values were mangled on the way out: `[1,2]` became
+  `{"0":1,"1":2}`, `"abc"` became `{"0":"a","1":"b","2":"c"}`, and `5` or
+  `true` became `{}`. Every JSON value now round-trips exactly, including
+  `null` inside arrays and objects; a SQL NULL leaves the field unset.
+  Input messages still take JSON as a string, and geometry columns
+  (GeoJSON objects) stay `Struct`. Regenerate gRPC stubs from `/proto`.
 - GraphQL and gRPC list values (`in`, `not_in`, `range`, `not_range`,
   `geo_bbox`, `geo_radius`) stay arrays from the request to the query (P9).
   They were joined with the separator and split again, so an element

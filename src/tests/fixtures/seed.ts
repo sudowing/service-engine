@@ -21,7 +21,14 @@ const dropView = async (db: Knex, dialect: TDialect, name: string) => {
 
 export const seed = async (db: Knex, dialect: TDialect) => {
   await dropView(db, dialect, "i001_post_counts");
-  for (const table of ["places", "ro_items", "logs", "posts", "users"]) {
+  for (const table of [
+    "docs",
+    "places",
+    "ro_items",
+    "logs",
+    "posts",
+    "users",
+  ]) {
     await db.schema.dropTableIfExists(table);
   }
 
@@ -89,6 +96,21 @@ export const seed = async (db: Knex, dialect: TDialect) => {
     { msg: "m0", level: 0 },
   ]);
   await db("ro_items").insert([{ id: 1, name: "thing" }]);
+
+  // P11: a JSON column holding every kind of JSON value (and SQL NULL), on
+  // the dialects with a native JSON type
+  if (dialect === "pg" || dialect === "mysql2") {
+    await db.schema.createTable("docs", (t) => {
+      t.integer("id").primary();
+      if (dialect === "pg") t.jsonb("doc");
+      else t.json("doc");
+    });
+    const docs = [{ a: 1, b: [true, null, "x"] }, [1, 2], "abc", 5, true];
+    await db("docs").insert([
+      ...docs.map((doc, i) => ({ id: i + 1, doc: JSON.stringify(doc) })),
+      { id: 6, doc: null },
+    ]);
+  }
 
   if (dialect === "pg") {
     await db.raw(

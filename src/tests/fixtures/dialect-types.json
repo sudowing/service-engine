@@ -543,7 +543,7 @@
         ]
       },
       "graphql": "String",
-      "proto": "google.protobuf.Struct"
+      "proto": "google.protobuf.Value"
     },
     "jsonb": {
       "joi": {
@@ -554,7 +554,7 @@
         ]
       },
       "graphql": "String",
-      "proto": "google.protobuf.Struct"
+      "proto": "google.protobuf.Value"
     },
     "jsonpath": {
       "joi": {
@@ -565,7 +565,7 @@
         ]
       },
       "graphql": "String",
-      "proto": "google.protobuf.Struct"
+      "proto": "google.protobuf.Value"
     },
     "line": {
       "joi": {
@@ -1610,7 +1610,7 @@
         ]
       },
       "graphql": "JSONB",
-      "proto": "google.protobuf.Struct"
+      "proto": "google.protobuf.Value"
     },
     "jsonb": {
       "joi": {
@@ -1621,7 +1621,7 @@
         ]
       },
       "graphql": "JSONB",
-      "proto": "google.protobuf.Struct"
+      "proto": "google.protobuf.Value"
     },
     "linestring": {
       "joi": {

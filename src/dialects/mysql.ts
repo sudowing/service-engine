@@ -226,9 +226,10 @@ export const toProtoScalar = (type: string) => {
       return "google.protobuf.Struct";
     // 11.5 The JSON Data Type
     // JSON
+    // Value, not Struct: a JSON column may hold an array or a scalar (P11)
     case cnst.JSON:
     case cnst.JSONB:
-      return "google.protobuf.Struct";
+      return "google.protobuf.Value";
 
     default:
       return "string";

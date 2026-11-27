@@ -19,7 +19,7 @@ import {
   normalizeContextAliases,
 } from "../utils";
 
-import { encodeStruct } from "../utils";
+import { encodeStruct, encodeValue } from "../utils";
 
 const nonReturningResponse = (val: any) =>
   val ? NON_RETURNING_SUCCESS_RESPONSE : NON_RETURNING_FAILURE_RESPONSE;
@@ -172,15 +172,17 @@ export const grpcMethodGenerator =
           }
 
           const transformJson = (record) => {
-            const jsonFields = Object.keys(record).filter(
-              (key) =>
-                !!(
-                  report[key] &&
-                  (report[key].geoqueryType || report[key].jsonType)
-                )
-            );
-            for (const jsonField of jsonFields) {
-              record[jsonField] = encodeStruct(record[jsonField]);
+            for (const key of Object.keys(record)) {
+              if (!report[key]) continue;
+              if (report[key].geoqueryType) {
+                // GeoJSON is always an object: google.protobuf.Struct
+                record[key] = encodeStruct(record[key]);
+              } else if (report[key].jsonType) {
+                // a JSON column may hold any JSON value:
+                // google.protobuf.Value (P11: arrays and scalars were
+                // mangled into a Struct)
+                record[key] = encodeValue(record[key]);
+              }
             }
             return {
               ...record,

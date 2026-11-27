@@ -94,10 +94,15 @@ export const grpcTypes = ({
       // published .proto loadable by modern tooling
       messages[`${ResourceName}`].push(`optional ${schemaScalar} ${field}`);
 
-      // json as input should be a sting to get validated and stored correctly
+      // json and geometry as input are strings, to get validated and stored
+      // correctly
       messages[`input${ResourceName}`].push(
         `optional ${
-          schemaScalar === "google.protobuf.Struct" ? "string" : schemaScalar
+          ["google.protobuf.Struct", "google.protobuf.Value"].includes(
+            schemaScalar
+          )
+            ? "string"
+            : schemaScalar
         } ${field}`
       );
       if (primarykey) {

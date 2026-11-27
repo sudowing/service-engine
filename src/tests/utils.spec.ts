@@ -767,6 +767,42 @@ describe("utils", () => {
     });
   });
 
+  // P11: JSON columns are google.protobuf.Value
+  describe("encodeValue", () => {
+    it("encodes every JSON value kind", () => {
+      expect(utils.encodeValue({ a: [1, null, "x", false] })).to.deep.equal({
+        structValue: {
+          fields: {
+            a: {
+              listValue: {
+                values: [
+                  { numberValue: 1 },
+                  { nullValue: "NULL_VALUE" },
+                  { stringValue: "x" },
+                  { boolValue: false },
+                ],
+              },
+            },
+          },
+        },
+      });
+      expect(utils.encodeValue([1, 2])).to.deep.equal({
+        listValue: { values: [{ numberValue: 1 }, { numberValue: 2 }] },
+      });
+      expect(utils.encodeValue("abc")).to.deep.equal({ stringValue: "abc" });
+      expect(utils.encodeValue(0)).to.deep.equal({ numberValue: 0 });
+      expect(utils.encodeValue(true)).to.deep.equal({ boolValue: true });
+    });
+
+    it("leaves a SQL NULL unset and rejects values JSON can't hold", () => {
+      expect(utils.encodeValue(null)).to.equal(null);
+      expect(utils.encodeValue(undefined)).to.equal(null);
+      expect(() => utils.encodeValue({ n: BigInt(1) })).to.throw(
+        "cannot encode bigint as google.protobuf.Value"
+      );
+    });
+  });
+
   describe("protobuf struct encoding", () => {
     it("encodes every JSON value kind", () => {
       const when = new Date("2020-01-02T03:04:05.000Z");

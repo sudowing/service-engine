@@ -1122,6 +1122,42 @@ function integrationSuite(dialect: TDialect) {
       expect(ids(two.data)).to.deep.equal([1, 2]);
     });
 
+    // P11: JSON columns were declared google.protobuf.Struct (an object), so
+    // arrays and scalars were mangled ({"0":1,"1":2}) or lost ({})
+    if (dialect === "pg" || dialect === "mysql2") {
+      it("returns every JSON value as google.protobuf.Value", async () => {
+        const proto = (await http("GET", "/proto")).text;
+        expect(proto).to.match(/optional google\.protobuf\.Value doc = \d+;/);
+        expect(proto).to.match(/optional string doc = \d+;/); // input messages
+        const { data } = await rpc(`Search${N}Docs`, {
+          context: { orderBy: "id" },
+        });
+        expect(data.map(({ doc }) => doc)).to.deep.equal([
+          {
+            structValue: {
+              fields: {
+                a: { numberValue: 1 },
+                b: {
+                  listValue: {
+                    values: [
+                      { boolValue: true },
+                      { nullValue: "NULL_VALUE" },
+                      { stringValue: "x" },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+          { listValue: { values: [{ numberValue: 1 }, { numberValue: 2 }] } },
+          { stringValue: "abc" },
+          { numberValue: 5 },
+          { boolValue: true },
+          undefined, // SQL NULL: the optional field is unset
+        ]);
+      });
+    }
+
     it("sends x-served-by as gRPC initial metadata", async () => {
       const served = await new Promise((resolve, reject) => {
         const call = client[`Read${N}Users`]({ id: 1 }, (err) =>
