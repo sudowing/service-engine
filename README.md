@@ -115,7 +115,12 @@ So the responsibilities split cleanly:
 | **Gateway** (or service mesh / proxy) | who the caller is, whether they may call this route or method, rate limits, TLS |
 | **Service-Engine** | what is published (permissions per resource and operation), validation, query building, documentation, observability |
 
-`permissions` decide **what exists** in the API, not **who may call it**. If you need per-caller data rules (for example a tenant filter), have the gateway pass the caller's identity in a header and add the condition in a [middleware](#application-configurations_middleware). Middleware applies to searches; restrict writes for such callers at the gateway.
+`permissions` decide **what exists** in the API, not **who may call it**. Per-caller data rules (for example a tenant filter) belong in the gateway too:
+
+- rewrite the request (append or overwrite `tenant_id=<caller's tenant>` on searches);
+- restrict the keyed routes and operations for such callers: `/record` on REST, `Read*` / `Update*` / `Delete*` on GraphQL and gRPC.
+
+[Middleware](#application-configurations_middleware) is not a caller-isolation tool: it sees only the search's filters (no request, headers or identity), and runs for searches only.
 
 ## <a id="design-philosophy_deployment-requirements"></a>Deployment requirements
 
@@ -604,7 +609,14 @@ const { App, logger, grpcService } = await ignite({
 });
 ```
 
-Middleware runs for searches on REST, GraphQL and gRPC.
+**Middleware applies to searches only, by design.** It exists to append conditions that the data and API teams know how to derive, but that the teams calling the service don't know about: typically a partition key derived from other filters, or a default bounding box from a point and zoom level. It runs for searches on REST, GraphQL and gRPC, including the search behind a complex resource, and its conditions apply to the search's count too.
+
+It does **not** run for:
+
+- **keyed operations:** read, update and delete by primary key (`/record` on REST; `Read*`, `Update*`, `Delete*` on GraphQL and gRPC). A primary key already identifies a single row;
+- **creates.**
+
+It receives only the search's filters, not the request, its headers or the caller's identity. Don't use it to isolate callers from each other: a keyed read of a known id doesn't pass through it. That belongs in the [gateway](#design-philosophy_auth-in-the-gateway).
 
 **List values differ by interface.** For multi-value operators (`in`, `not_in`, `range`, `not_range`, `geo_bbox`, `geo_radius`):
 
@@ -770,7 +782,7 @@ If you give users features to delete records in bulk -- they'll misuse it. And i
 |---|---|
 | Forbid permanent deletes on a resource | Leave `.delete()` out of its permission: `resourcePermissions: { public_users: permit().create().read().update() }` |
 | "Delete" a record | Update its flag: `PUT /<app>/service/public_users/record?id=1` with `{ "active": false }` (or `UpdatePublicUsers` / gRPC `UpdatePublicUsers`) |
-| Hide "deleted" records | A [middleware](#application-configurations_middleware) that adds the condition (e.g. `active=true`) to every search, or a database view that filters them, published as its own resource |
+| Hide "deleted" records | A database view that filters them, published as its own resource (hides them from every operation). Or a [middleware](#application-configurations_middleware) that adds the condition (e.g. `active=true`): middleware applies to searches only, so a keyed read (`/record?id=…`) still returns a flagged record |
 | Purge them later | An async worker that removes flagged records (also the right place to satisfy GDPR / CCPA erasure) |
 
 ##### **NOTE**: 1.x had an undocumented `ENABLE_HARD_DELETE=false` mode that flipped a hard-coded `active` column server-wide. It was removed in 2.0; setting it now stops the service at startup with instructions, so deletes can never silently become permanent.
