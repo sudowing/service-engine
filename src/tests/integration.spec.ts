@@ -326,6 +326,48 @@ function integrationSuite(dialect: TDialect) {
       expect(miss.status).to.equal(404);
     });
 
+    // P8: |limit=-1 bypassed paginationLimit (or failed with a 500 per
+    // dialect) and |page=-1 threw while building the SQL
+    it("rejects invalid page / limit with an explanatory 400; caps large limits", async () => {
+      const users = `/service/${P}users?|fields=id`;
+      for (const [query, field, received] of [
+        ["|limit=-1", "limit", '"-1"'],
+        ["|limit=0", "limit", '"0"'],
+        ["|limit=abc", "limit", '"abc"'],
+        ["|page=0", "page", '"0"'],
+        ["|page=-1", "page", '"-1"'],
+        ["|page=1.5", "page", '"1.5"'],
+      ]) {
+        const { status, json } = await rest("GET", `${users}&${query}`);
+        expect(status, query).to.equal(400);
+        expect(json.errorType, query).to.equal("context_errors");
+        expect(json.error, query).to.deep.equal([
+          {
+            field,
+            error:
+              `'${field}' must be a whole number of 1 or more (received ${received}). ` +
+              (field === "limit"
+                ? "Values above 50 are capped at 50."
+                : "Pages start at 1."),
+          },
+        ]);
+      }
+      const capped = await rest("GET", `${users}&|limit=999`, {
+        headers: { "x-get-sql": "1" },
+      });
+      expect(capped.status).to.equal(200);
+      expect(capped.headers.get("x-sql")).to.match(/50/);
+
+      const graphql = await gql(
+        `{ Search${N}Users(context: { limit: -1 }) { data { id } } }`
+      );
+      const [error] = graphql.json.errors;
+      expect(error.extensions.code).to.equal("BAD_USER_INPUT");
+      expect(error.extensions.detail.error[0].error).to.contain(
+        "'limit' must be a whole number of 1 or more (received -1)"
+      );
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);
@@ -701,6 +743,21 @@ function integrationSuite(dialect: TDialect) {
         context: { orderBy: "secret:desc", fields: "id" },
       });
       expect(ids(ordered.data)).to.deep.equal([3, 2, 1]);
+    });
+
+    // P8: a negative page threw while building the SQL, outside the
+    // handler's try block, and the unhandled rejection ended the process
+    it("rejects an invalid page with INVALID_ARGUMENT and keeps serving", async () => {
+      const err: any = await rpc(`Search${N}Users`, {
+        context: { page: -1, fields: "id" },
+      }).catch((e) => e);
+      expect(err.code).to.equal(grpc.status.INVALID_ARGUMENT);
+      expect(JSON.parse(err.details).detail.error[0]).to.deep.equal({
+        field: "page",
+        error:
+          "'page' must be a whole number of 1 or more (received -1). Pages start at 1.",
+      });
+      expect((await rpc(`Read${N}Users`, { id: 1 })).handle).to.equal("alpha");
     });
 
     it("sends x-served-by as gRPC initial metadata", async () => {

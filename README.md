@@ -94,6 +94,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 | **Resources without a permitted operation are not published at all**: no GraphQL types, proto messages, OpenAPI entries or `/resources` / `/db_resources` listings. | Nothing, unless generated client code referenced types of resources it could never call. |
 | **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
 | **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
+| **`page` and `limit` are validated.** They must be whole numbers of 1 or more; anything else is a 400 / `BAD_USER_INPUT` / `INVALID_ARGUMENT` whose message explains the rule. 1.x quietly used the defaults for `0` and text. A negative `limit` bypassed `paginationLimit` (SQLite returned every row; other databases failed with a 500), a negative `page` failed with a 500 (and over gRPC ended the process), and a fractional `page` returned half a page. A `limit` above the maximum is still capped. | Send whole numbers of 1 or more, or leave the keys out to get the defaults. |
 | **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
 | **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
 
@@ -307,8 +308,8 @@ Below are all the supported `context` keys available for use within a query:
 |fields|fields to return from the SQL query|
 |separator|character used to separate multiple values submitted in a request (default is `","`)|
 |orderBy|fields to order results by. can accept multiple values separated by `","`. Format: `field:desc` (`:asc` is default so you can omit)|
-|page|Pagination Page|
-|limit|Pagination Limit| (set for service in .env)
+|page|Pagination page: a whole number of 1 or more (default 1)|
+|limit|Pagination limit: a whole number of 1 or more (default and maximum: `paginationLimit`; larger values are capped)|
 |distinct|used to select distict records from a resultset. (any truthy value is respected)|
 |notWhere|used to determine if knex uses `WHERE` or `NOT WHERE` when applying filters. **NOT IMPLEMENTED**|
 |statementContext|used to determine how filters should be applied together (AND, OR, and NOT operators) **NOT IMPLEMENTED**|
@@ -449,6 +450,20 @@ In time -- its possible that version specific DB Engine support will be provided
 ## <a id="application-configurations_default-page-limit"></a>Default & Max Page Limit
 
 The page limitation used as the default and max for any request to the server.
+
+A request's `page` and `limit` must be whole numbers of 1 or more, on REST, GraphQL and gRPC alike. A `limit` above `paginationLimit` is capped at it. Anything else is rejected with a 400 (`context_errors`), GraphQL `BAD_USER_INPUT` or gRPC `INVALID_ARGUMENT`: zero, a negative number, a fraction or text. The error body names the rule, the value received and the cap:
+
+```json
+{
+  "errorType": "context_errors",
+  "error": [
+    {
+      "field": "limit",
+      "error": "'limit' must be a whole number of 1 or more (received \"-1\"). Values above 250 are capped at 250."
+    }
+  ]
+}
+```
 
 ```
   const { App, logger, grpcService } = await ignite({

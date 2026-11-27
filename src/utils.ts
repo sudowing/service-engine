@@ -459,6 +459,26 @@ export const searchQueryParser = async (
 };
 
 /**
+ * @description The 400 message for an invalid `page` or `limit`: names the
+ * rule, the value received, and (for `limit`) the cap.
+ * @param {string} key `page` or `limit`
+ * @param {*} received the value as sent
+ * @param {number} [pageLimit]
+ * @returns {string}
+ */
+export const paginationError = (
+  key: string,
+  received: any,
+  pageLimit?: number
+): string =>
+  `'${key}' must be a whole number of 1 or more (received ${JSON.stringify(received)}). ` +
+  (key === cnst.LIMIT
+    ? pageLimit
+      ? `Values above ${pageLimit} are capped at ${pageLimit}.`
+      : "Values above the service's page limit are capped."
+    : "Pages start at 1.");
+
+/**
  * @description produces query context object. For REST calls, first parses query string to assemble base arguments. Then checks for things like return fields or ordering fields do not exist.
  * @param {Joi.Schema} validator
  * @param {ts.IParamsSearchQueryParser} query
@@ -469,7 +489,8 @@ export const queryContextParser = (
   validator: Joi.Schema,
   query: ts.IParamsSearchQueryParser,
   apiType: string,
-  redactedFields: string[] = []
+  redactedFields: string[] = [],
+  pageLimit?: number
 ): ts.IQueryContextResponse => {
   const errors = [];
   query = normalizeContextAliases(query);
@@ -492,6 +513,27 @@ export const queryContextParser = (
       if (apiType === "REST") {
         // NEED TO SKIP THIS FOR GRAPHQL & GRPC CALLS -- they'll send the arrays & types
         value = contextTransformer(key, rawValue);
+      }
+
+      // pagination is strict: a whole number of 1 or more, on every
+      // interface. Anything else is a 400 that explains the rule (a negative
+      // limit used to bypass `paginationLimit`; a negative page threw while
+      // building the SQL). A limit above the maximum is capped, not rejected.
+      if (
+        (key === cnst.PAGE || key === cnst.LIMIT) &&
+        rawValue !== undefined &&
+        rawValue !== null
+      ) {
+        const number = typeof value === "number" ? value : Number(value);
+        if (Number.isInteger(number) && number >= 1) {
+          context[key] = number;
+        } else {
+          errors.push({
+            field: key,
+            error: paginationError(key, rawValue, pageLimit),
+          });
+        }
+        return;
       }
 
       // add order by and fields values to set to ensure they're all part of the validator

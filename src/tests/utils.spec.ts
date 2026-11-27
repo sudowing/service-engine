@@ -370,6 +370,65 @@ describe("utils", () => {
     });
   });
 
+  // P8: page and limit are whole numbers of 1 or more; anything else is a
+  // context error whose message explains the rule
+  describe("pagination", () => {
+    const validator = Joi.object({ id: Joi.number() });
+
+    it("accepts whole numbers of 1 or more from every interface", () => {
+      for (const [apiType, page, limit] of [
+        ["REST", "2", "10"],
+        ["GRAPHQL", 2, 10],
+        ["GRPC", 2, 10],
+      ] as const) {
+        const { errors, context } = utils.queryContextParser(
+          validator,
+          { page, limit } as any,
+          apiType,
+          [],
+          50
+        );
+        expect(errors, apiType).to.deep.equal([]);
+        expect([context.page, context.limit], apiType).to.deep.equal([2, 10]);
+      }
+    });
+
+    it("rejects zero, negatives, fractions and non-numbers", () => {
+      for (const [apiType, bad] of [
+        ["REST", ["0", "-1", "1.5", "abc", ""]],
+        ["GRAPHQL", [0, -1, 1.5]],
+      ] as const) {
+        for (const value of bad) {
+          const { errors, context } = utils.queryContextParser(
+            validator,
+            { page: value, limit: value } as any,
+            apiType,
+            [],
+            50
+          );
+          expect(
+            errors.map(({ field }) => field),
+            `${apiType} ${value}`
+          ).to.deep.equal(["page", "limit"]);
+          expect(context.page).to.equal(undefined);
+          expect(context.limit).to.equal(undefined);
+        }
+      }
+    });
+
+    it("explains the rule, the value received and the cap", () => {
+      expect(utils.paginationError("limit", "-1", 250)).to.equal(
+        `'limit' must be a whole number of 1 or more (received "-1"). Values above 250 are capped at 250.`
+      );
+      expect(utils.paginationError("page", 0)).to.equal(
+        "'page' must be a whole number of 1 or more (received 0). Pages start at 1."
+      );
+      expect(utils.paginationError("limit", "x")).to.contain(
+        "Values above the service's page limit are capped."
+      );
+    });
+  });
+
   describe("validate helpers", () => {
     it("derive operation specific validators", async () => {
       const original = mocks.testKeyedTable;

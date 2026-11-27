@@ -220,6 +220,20 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   requested the SQL. Request it (for example `x-get-sql: 1`) to see it in
   the logs.
 
+### Changed (breaking)
+- `page` and `limit` must be whole numbers of 1 or more on every interface
+  (P8); anything else answers 400 `context_errors` (GraphQL
+  `BAD_USER_INPUT`, gRPC `INVALID_ARGUMENT`). The message names the rule,
+  the value received and the cap, for example `'limit' must be a whole
+  number of 1 or more (received "-1"). Values above 250 are capped at 250.`
+  A `limit` above `paginationLimit` is still capped. Before:
+  - `0` and text quietly fell back to the defaults;
+  - a negative `limit` bypassed `paginationLimit` (SQLite returned every
+    row; Postgres, MySQL and SQL Server answered 500);
+  - a negative `page` threw while building the SQL: a 500 on REST, and on
+    gRPC an unhandled rejection that ended the process;
+  - a fractional `page` produced a half-page offset.
+
 ### Security
 - A redacted field can no longer be returned (P4). `redactedFields` keeps a
   column out of responses and published docs, but REST

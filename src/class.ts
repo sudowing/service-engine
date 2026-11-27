@@ -313,7 +313,8 @@ export class Resource implements ts.IClassResource {
       this.validator,
       util.normalizeContextAliases(input.context),
       input.apiType,
-      this.redactedFields
+      this.redactedFields,
+      this.pageLimit
     );
     const rejection = errors.length
       ? util.rejectResource(cnst.CONTEXT_ERRORS, errors)
@@ -362,10 +363,9 @@ export class Resource implements ts.IClassResource {
 
     const { context, errorType, error } = this.contextParser(input);
     context.fields = context.fields || Object.keys(this.report.search);
-    context.limit =
-      context.limit && context.limit <= this.pageLimit
-        ? context.limit
-        : this.pageLimit;
+    // validated by the context parser (a whole number >= 1, or absent);
+    // above the maximum it is capped
+    context.limit = Math.min(context.limit || this.pageLimit, this.pageLimit);
 
     if (error) {
       return reject(this, operation, requestId, errorType, { errors: error });
