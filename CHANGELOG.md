@@ -239,6 +239,23 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- Complex resources and redaction (P10):
+  - **Inherited redactions.** A complex resource inherits its top
+    resource's redacted fields, merged with any `"top:sub"` entry of its
+    own. Redacting a column of the top resource used to crash `ignite()`
+    with a plain `TypeError` in OpenAPI generation. It would otherwise also
+    have let the column be returned through the complex resource.
+  - **Unselected calculated fields.** Filtering or ordering a complex
+    resource by a calculated field you didn't select (for example
+    `?|fields=user_id&|orderBy=n:desc`) used to fail with a 500: the outer
+    query referenced a column the aggregation never computed. The
+    aggregation now also computes filtered and ordered columns. The outer
+    query selects only the requested columns instead of `*`, and applies
+    `distinct`. A redacted calculated field therefore stays usable in
+    filters and `orderBy` without being returned.
+  - **Quoted aliases.** Calculated-field aliases are now quoted identifiers
+    on every dialect (they were only quoted on Oracle), so mixed-case names
+    match the quoted outer references on Postgres too.
 - A GraphQL schema that fails to parse rejects `ignite()` with a
   `StartupError` (code `INVALID_GRAPHQL_SCHEMA`) and logs the parse error
   and the generated SDL at `fatal` (P26). It used to write

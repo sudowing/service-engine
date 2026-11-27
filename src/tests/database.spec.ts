@@ -159,12 +159,12 @@ describe("database", () => {
     for (const [client, expected] of [
       [
         "pg",
-        `select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) as "top_main" group by "name") as "top_complex" where ("n" >= 2) order by "n" desc limit 10 offset 20`,
+        `select "name", "n" from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) as "top_main" group by "name") as "top_complex" where ("n" >= 2) order by "n" desc limit 10 offset 20`,
       ],
       [
         // oracle does not accept `as` for subquery aliases
         "oracledb",
-        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) "top_main" group by "name") "top_complex" where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
+        `select * from (select row_.*, ROWNUM rownum_ from (select "name", "n" from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) "top_main" group by "name") "top_complex" where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
       ],
     ]) {
       it(`wraps the subquery and applies calculated fields (${client})`, () => {
@@ -192,6 +192,50 @@ describe("database", () => {
         expect(bindings.slice(0, 3)).to.deep.equal(["x", 1, 2]);
       });
     }
+
+    // P10: aliases are quoted on every dialect so the outer query's quoted
+    // references match (a mixed-case name broke on pg / Oracle)
+    it("quotes calculated-field aliases on every dialect", () => {
+      for (const [client, alias] of [
+        ["pg", `count(id) as "Total"`],
+        ["mysql2", "count(id) as `Total`"],
+        ["mssql", "count(id) as [Total]"],
+        ["oracledb", `count(id) as "Total"`],
+      ]) {
+        const { db } = setup(client);
+        const inner = db.select(["name", "Total"]).from("places");
+        const sql = database
+          .aggregationFnBuilder(db)({ Total: "count(id)" }, ["name"])(inner)
+          .toString();
+        expect(sql, client).to.contain(alias);
+      }
+    });
+
+    it("computes unselected filter / order columns inside, selects requested outside", () => {
+      const { db, base } = setup("pg");
+      const aggregationFn = database.aggregationFnBuilder(db)(
+        { n: "count(id)" },
+        ["name"]
+      );
+      const sql = database
+        .toSearchQuery({
+          ...base,
+          components: [{ field: "n", operation: "gte", value: 2 }],
+          context: {
+            fields: ["name"],
+            orderBy: [{ column: "n", order: "desc" }],
+          },
+          subqueryOptions: {
+            subquery: db("places").select("*"),
+            aggregationFn,
+          },
+        } as any)
+        .toString();
+      expect(sql).to.match(
+        /^select "name" from \(select "name", count\(id\) as "n" from/
+      );
+      expect(sql).to.contain(`where ("n" >= 2) order by "n" desc`);
+    });
 
     it("genCountQuery counts a copy without ordering or pagination", () => {
       const { db, base } = setup("pg");

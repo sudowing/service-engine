@@ -124,15 +124,28 @@ export const toSearchQuery = ({
     ? subquery.as(`${prefix}main`)
     : sqlSchemaResource(schemaResource);
 
-  // db_lookup: select or distinct
-  const db_lookup = context.distinct
-    ? db.distinct(context.fields)
-    : db.select(context.fields);
-
-  const base = db_lookup.from(main);
-  const query = !aggregationFn
-    ? base
-    : db.select().from(aggregationFn(base).as(`${prefix}complex`));
+  let query;
+  if (!aggregationFn) {
+    // db_lookup: select or distinct
+    const db_lookup = context.distinct
+      ? db.distinct(context.fields)
+      : db.select(context.fields);
+    query = db_lookup.from(main);
+  } else {
+    // complex resource: the aggregation also computes the columns the outer
+    // query filters or orders on, and the outer query selects only the
+    // requested columns. A redacted calculated field (never rendered) stays
+    // usable in filters and orderBy; with `select *` it either leaked or,
+    // when not selected, was never computed (SQL error).
+    const fields: string[] = context.fields || [];
+    const referenced = [
+      ...components.map(({ field }) => field),
+      ...(context.orderBy || []).map(({ column }) => column),
+    ].filter((field) => !fields.includes(field));
+    const inner = db.select([...fields, ...new Set(referenced)]).from(main);
+    const outer = context.distinct ? db.distinct(fields) : db.select(fields);
+    query = outer.from(aggregationFn(inner).as(`${prefix}complex`));
+  }
 
   return (
     query
@@ -300,16 +313,14 @@ export const aggregationFnBuilder =
   (db: Knex) =>
   (calculatedFields: any, groupBy?: string[]) =>
   (knex_query: Knex.QueryBuilder): Knex.QueryBuilder => {
-    // oracle upper-cases unquoted identifiers, so an unquoted alias (`as n`)
-    // no longer matches the quoted column the outer query filters on ("n").
-    // Other dialects keep the unquoted alias so their SQL is unchanged.
-    const quoteAlias = db.client.config.client === "oracledb";
+    // the alias is a quoted identifier on every dialect, matching how the
+    // outer query selects, filters and orders by it. Unquoted, Oracle
+    // upper-cases it and Postgres lower-cases it, so a mixed-case name
+    // (`Total`) no longer matched the quoted reference.
     const defineCalculatedFields = (arr: string[]): (string | Knex.Raw)[] =>
       arr.map((item) =>
         calculatedFields[item]
-          ? quoteAlias
-            ? db.raw(`${calculatedFields[item]} as ??`, [item])
-            : db.raw(`${calculatedFields[item]} as ${item}`)
+          ? db.raw(`${calculatedFields[item]} as ??`, [item])
           : item
       );
 

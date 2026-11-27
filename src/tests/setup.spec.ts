@@ -172,6 +172,63 @@ describe("setup", () => {
     expect(existsSync("schema.error.json")).to.equal(false);
   });
 
+  // P10: redacting a column of a complex resource's top resource crashed
+  // OpenAPI generation (a plain TypeError, not a StartupError)
+  describe("complex resource redactions", () => {
+    beforeEach(async () => {
+      await db.raw(
+        "create table posts (id integer primary key, user_id integer, views integer)"
+      );
+      await db("posts").insert([
+        { id: 1, user_id: 1, views: 5 },
+        { id: 2, user_id: 1, views: 7 },
+        { id: 3, user_id: 2, views: 1 },
+      ]);
+      await db.raw(
+        "create view post_counts as select user_id, count(id) as n from posts group by user_id"
+      );
+    });
+
+    const complex = (redactedFields) =>
+      startup({
+        redactedFields,
+        complexResources: [
+          {
+            topResourceName: "_post_counts",
+            subResourceName: "_posts",
+            groupBy: ["user_id"],
+            calculatedFields: { n: "count(id)" },
+          },
+        ],
+      });
+
+    for (const [label, redactedFields] of [
+      ["the top resource", { _post_counts: ["n"] }],
+      ["the complex resource", { "_post_counts:_posts": ["n"] }],
+    ] as const) {
+      it(`inherits redactions set on ${label}; still queryable`, async () => {
+        const { App, grpcService } = await complex(redactedFields);
+        const server = App.listen(0);
+        try {
+          await new Promise((ok) => server.once("listening", ok));
+          const base = `http://127.0.0.1:${(server.address() as any).port}/setup-test/service/_post_counts:_posts`;
+          const rows = await (await fetch(base)).json();
+          expect(rows[0]).to.not.have.property("n");
+          const selected = await fetch(`${base}?|fields=user_id,n`);
+          expect(selected.status).to.equal(400);
+          // a redacted calculated field can still be ordered (and filtered) on
+          const ordered = await (
+            await fetch(`${base}?|orderBy=n:desc&|fields=user_id`)
+          ).json();
+          expect(ordered).to.deep.equal([{ user_id: 1 }, { user_id: 2 }]);
+        } finally {
+          server.close();
+          grpcService.forceShutdown();
+        }
+      });
+    }
+  });
+
   it("rejects when the gRPC port cannot be bound", async () => {
     const error = await startupError({ grpcPort: 99999 });
     expect(error.code).to.equal("BAD_GRPC_BIND");

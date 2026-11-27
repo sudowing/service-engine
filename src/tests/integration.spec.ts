@@ -535,6 +535,27 @@ function integrationSuite(dialect: TDialect) {
       expect(decodeURIComponent(unicode.headers.get("x-sql"))).to.contain("日");
     });
 
+    // P10: a complex resource filtered or ordered by a calculated field it
+    // didn't select ran SQL against a column that was never computed (500)
+    it("orders and filters complex resources by unselected calculated fields", async () => {
+      const complex = `/service/${P}i001_post_counts:${P}posts?|fields=user_id`;
+      const ordered = await rest("GET", `${complex}&|orderBy=n:desc`);
+      expect(ordered.status).to.equal(200);
+      expect(ordered.json.map(({ user_id }) => Number(user_id))).to.deep.equal([
+        1, 2,
+      ]);
+      expect(ordered.json[0]).to.not.have.property("n");
+      // SQLite types a view's aggregate column as text (P29), so a numeric
+      // comparison only holds on the other dialects
+      if (dialect !== "sqlite3") {
+        const filtered = await rest("GET", `${complex}&n.gte=2`);
+        expect(filtered.status).to.equal(200);
+        expect(
+          filtered.json.map(({ user_id }) => Number(user_id))
+        ).to.deep.equal([1]);
+      }
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);

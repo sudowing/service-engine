@@ -245,7 +245,17 @@ export const prepare = async ({
           geoFields: geoFields[name] || undefined,
           supportsReturn,
           pageLimit,
-          redactedFields: redactedFields[name] || [],
+          // a complex resource renders its top resource's columns, so it
+          // inherits the top's redactions (plus its own `top:sub` entry).
+          // Without them a column redacted on the top resource could be
+          // returned through the complex resource, and OpenAPI generation
+          // crashed looking it up (P10)
+          redactedFields: [
+            ...new Set([
+              ...(redactedFields[topResourceName] || []),
+              ...(redactedFields[name] || []),
+            ]),
+          ],
         }),
       ]);
     }
