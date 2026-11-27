@@ -19,6 +19,7 @@ import { IGrpcState, TDatabaseResources } from "./interfaces";
 import { gqlModule } from "./graphql";
 import { grpcHealthService, readinessCheck, withServedBy } from "./health";
 import { grpcModule } from "./grpc";
+import { withErrorGuard } from "./grpc/methods";
 import { serviceRouters } from "./rest";
 
 import {
@@ -340,8 +341,11 @@ export const prepare = async ({
     "",
     `service.${AppShortName}`,
   ]);
-  const handlers = (methods) =>
-    servedByHeader ? withServedBy(methods) : methods;
+  // every handler is guarded against escaping errors (P3)
+  const handlers = (methods) => {
+    const guarded = withErrorGuard(methods, logger);
+    return servedByHeader ? withServedBy(guarded) : guarded;
+  };
   grpcService.addService(
     protoService[AppShortName].service,
     handlers(grpcMethods)

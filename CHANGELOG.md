@@ -230,6 +230,19 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- One gRPC call could end the whole process, taking REST and GraphQL down
+  with it (P3). grpc-js ignores the promise a handler returns, so any error
+  thrown before a method's own error handling became an unhandled
+  rejection, which ends the process on Node >= 15. Triggers included a
+  throwing `resourceSearchMiddleware`, a negative `page` (before P8) and an
+  update that changes nothing. Every gRPC method now answers such errors
+  with `INTERNAL` (with the request id), and every gRPC handler (service
+  methods, `service_healthz`, `grpc.health.v1`) is additionally guarded.
+- An update that changes nothing (only key fields sent) answers a
+  validation error on every interface: REST 400 `validation_error`, GraphQL
+  `BAD_USER_INPUT`, gRPC `INVALID_ARGUMENT`. Message: `"value" must include
+  at least one field to update besides the key (id)`. It used to reach
+  knex, which threw "Empty .update() call detected!" (500 / INTERNAL).
 - SQL Server: a page past the first without `orderBy` failed (OFFSET
   requires ORDER BY on SQL Server) with a 500 / `INTERNAL_SERVER_ERROR` /
   `INTERNAL` (P27). Such pages now default to ordering by the primary key,

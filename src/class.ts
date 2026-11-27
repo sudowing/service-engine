@@ -127,6 +127,16 @@ export const genericResourceCall =
       });
     }
 
+    // an update must change something besides the key
+    if (operation === cnst.UPDATE && !Array.isArray(query)) {
+      const keys = caller.meta.uniqueKeyComponents;
+      if (!Object.keys(query).some((field) => !keys.includes(field))) {
+        return reject(caller, operation, requestId, cnst.VALIDATION_ERROR, {
+          error: util.emptyUpdateError(query, keys),
+        });
+      }
+    }
+
     const sql = toQuery({
       ...caller.queryBase(),
       query,

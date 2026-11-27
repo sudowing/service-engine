@@ -646,6 +646,31 @@ export const validationExpander = (
 // need to remove context keys
 
 /**
+ * @description The validation error for an update that changes nothing (only
+ * key fields were sent). Shaped like Joi's own errors so every interface
+ * reports it as a `validation_error`. Without it the update reached knex,
+ * which throws "Empty .update() call detected!" (a 500 / INTERNAL).
+ * @param {*} payload the validated update
+ * @param {string[]} keys the resource's key fields
+ * @returns {Joi.ValidationError}
+ */
+export const emptyUpdateError = (payload: any, keys: string[]) => {
+  const message = `"value" must include at least one field to update besides the key (${keys.join(", ")})`;
+  return new Joi.ValidationError(
+    message,
+    [
+      {
+        message,
+        path: [],
+        type: "object.min",
+        context: { label: "value", value: payload, keys },
+      },
+    ],
+    payload
+  );
+};
+
+/**
  * @description Used to standardize validation. Want to workwith single input and array of inputs as REST, GraphQL and gRPC can take 1 or many records.
  * @param {Joi.Schema} validator
  * @param {(any | any[])} payload

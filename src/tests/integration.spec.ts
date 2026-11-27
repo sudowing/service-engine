@@ -106,6 +106,10 @@ function integrationSuite(dialect: TDialect) {
       resourceSearchMiddleware: {
         [`${P}logs`]: (query) => {
           middlewareCalls++;
+          // P3: a middleware that throws must not take the process down
+          if (Object.values(query).includes("boom")) {
+            throw new Error("middleware bug");
+          }
           return { ...query, "level.gte": "1" };
         },
       },
@@ -421,6 +425,29 @@ function integrationSuite(dialect: TDialect) {
         `{ Search${N}Logs(context: { limit: 1, page: 2 }) { data { msg } } }`
       );
       expect(graphql.json.data[`Search${N}Logs`].data).to.have.length(1);
+    });
+
+    // P3: an update that changes nothing (keys only) reached knex, which
+    // threw "Empty .update() call detected!" (500 / INTERNAL)
+    it("rejects an update without changes as a validation error", async () => {
+      const message =
+        '"value" must include at least one field to update besides the key (id)';
+      const restUpdate = await rest("PUT", `/service/${P}users/record?id=1`, {
+        body: {},
+      });
+      expect(restUpdate.status).to.equal(400);
+      expect(restUpdate.json.errorType).to.equal("validation_error");
+      expect(restUpdate.json.error.details[0].message).to.equal(message);
+
+      const selection = returning ? "data { id }" : "data { success }";
+      const graphql = await gql(
+        `mutation { Update${N}Users(keys: { id: 1 }, payload: {}) { ${selection} } }`
+      );
+      const [error] = graphql.json.errors;
+      expect(error.extensions.code).to.equal("BAD_USER_INPUT");
+      expect(error.extensions.detail.error.details[0].message).to.equal(
+        message
+      );
     });
 
     it("rejects bad searches with 400", async () => {
@@ -813,6 +840,30 @@ function integrationSuite(dialect: TDialect) {
           "'page' must be a whole number of 1 or more (received -1). Pages start at 1.",
       });
       expect((await rpc(`Read${N}Users`, { id: 1 })).handle).to.equal("alpha");
+    });
+
+    // P3: a throw before the database call (here: middleware) was an
+    // unhandled rejection that ended the process
+    it("answers INTERNAL when middleware throws, and keeps serving", async () => {
+      const err: any = await rpc(`Search${N}Logs`, {
+        payload: { equal: { msg: "boom" } },
+      }).catch((e) => e);
+      expect(err.code).to.equal(grpc.status.INTERNAL);
+      expect(JSON.parse(err.details)).to.include({
+        message: "INTERNAL_SERVER_ERROR",
+        detail: "middleware bug",
+      });
+      expect((await rpc(`Read${N}Users`, { id: 1 })).handle).to.equal("alpha");
+    });
+
+    it("rejects an update without changes with INVALID_ARGUMENT", async () => {
+      const err: any = await rpc(`Update${N}Users`, { keys: { id: 2 } }).catch(
+        (e) => e
+      );
+      expect(err.code).to.equal(grpc.status.INVALID_ARGUMENT);
+      expect(JSON.parse(err.details).detail.errorType).to.equal(
+        "validation_error"
+      );
     });
 
     it("sends x-served-by as gRPC initial metadata", async () => {
