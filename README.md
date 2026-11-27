@@ -55,6 +55,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [Database | PostgreSQL](#application-recommendations_database-postgre-sql)
     * [Change ](#application-recommendations_change-management-db-migrations)
     * [Soft Delete](#application-recommendations_soft-delete)
+    * [Health Probes: `/healthz` vs `/readyz`](#application-recommendations_health-probes)
 * [Key REST Endpoints](#rest-endpoints)
     * [Health Check (liveness)](#rest-endpoints_health_check)
     * [Readiness Check](#rest-endpoints_readiness_check)
@@ -96,6 +97,14 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 | **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
 
 Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
+
+New in 2.0, with nothing to change on upgrade:
+
+- **A readiness check, [`/readyz`](#rest-endpoints_readiness_check).** It checks the database, the pool and gRPC, and the gRPC port serves the standard `grpc.health.v1` service.
+- **`/healthz` stays the liveness check.** It's unchanged apart from a new `hostname` field.
+- **An `x-served-by: <hostname>` header on every response.**
+
+See [Health Probes](#application-recommendations_health-probes) for which one to use where.
 
 # <a id="quick-start"></a>Quick Start
 
@@ -655,6 +664,36 @@ If you give users features to delete records in bulk -- they'll misuse it. And i
 | Purge them later | An async worker that removes flagged records (also the right place to satisfy GDPR / CCPA erasure) |
 
 ##### **NOTE**: 1.x had an undocumented `ENABLE_HARD_DELETE=false` mode that flipped a hard-coded `active` column server-wide. It was removed in 2.0; setting it now stops the service at startup with instructions, so deletes can never silently become permanent.
+
+## <a id="application-recommendations_health-probes"></a>Health Probes: `/healthz` vs `/readyz`
+
+The service has two health endpoints because they answer different questions, and the platform reacts differently when each one fails:
+
+| Endpoint | Question | Checks the database? | On failure, the platform should... |
+|---|---|---|---|
+| [`/healthz`](#rest-endpoints_health_check) (liveness) | Is the process up? | **No** | restart the container |
+| [`/readyz`](#rest-endpoints_readiness_check) (readiness) | Can this instance serve traffic right now? | Yes, with a timeout | stop routing requests to it, and leave it running |
+
+**Don't point a restart policy at `/readyz`.** During a database outage every instance fails readiness at once. If that restarts containers, the whole service restarts in a loop, the restarts can't fix the database, and every pod reconnects at once when it recovers. Kept separate, instances stay up and out of rotation with warm pools, and return within a second of the database coming back.
+
+`/readyz` also stays `200` (status `degraded`) when the database is only slow or the connection pool is saturated, so a traffic spike can't take every instance out of rotation at the same time.
+
+| Platform | Liveness / restart | Readiness / routing |
+|---|---|---|
+| Kubernetes | `livenessProbe` → `/healthz` | `readinessProbe` → `/readyz`, or a `grpc` probe on the gRPC port |
+| Docker `HEALTHCHECK`, Swarm | `/healthz` (Swarm replaces unhealthy containers) | — |
+| Docker Compose `depends_on: condition: service_healthy` | — | `/readyz`, so dependents wait until the database answers |
+| AWS ECS container health check | `/healthz` (ECS replaces unhealthy tasks) | — |
+| AWS ALB / NLB target group | — | `/readyz` |
+
+The service image has `node` but not necessarily `curl`, so a Docker health check can use `fetch`:
+
+```dockerfile
+HEALTHCHECK --interval=10s --timeout=3s \
+  CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+```
+
+When something misbehaves behind a load balancer, the [`x-served-by`](#rest-endpoints_served_by) header (and `hostname` in both health bodies) names the instance that answered, so you can find its logs without guessing.
 
 #  <a id="rest-endpoints"></a>Key REST Endpoints
 
