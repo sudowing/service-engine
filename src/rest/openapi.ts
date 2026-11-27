@@ -531,8 +531,11 @@ export const genDatabaseResourceOpenApiDocs = async ({
     email: contactEmail,
     url: contactUrl,
   };
-  // tslint:disable-next-line: no-shadowed-variable
-  const metaServers = servers.map((url) => ({ url }));
+  // `servers` is optional: absent, it used to crash ignite() with a
+  // TypeError (P22). A single URL string is accepted too.
+  const metaServers = (
+    Array.isArray(servers) ? servers : servers ? [servers] : []
+  ).map((url) => ({ url }));
 
   const base = {
     openapi: "3.0.0",

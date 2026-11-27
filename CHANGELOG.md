@@ -239,6 +239,10 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- `metadata.servers` is optional (P22). Without it, `ignite()` crashed
+  with `TypeError: Cannot read properties of undefined (reading 'map')`
+  while generating OpenAPI. Absent, OpenAPI keeps its default server entry;
+  a single URL string is accepted as well as an array.
 - Complex resources and redaction (P10):
   - **Inherited redactions.** A complex resource inherits its top
     resource's redacted fields, merged with any `"top:sub"` entry of its

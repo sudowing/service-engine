@@ -229,6 +229,33 @@ describe("setup", () => {
     }
   });
 
+  // P22: metadata.servers is optional (its absence was a TypeError)
+  it("starts without metadata.servers, and accepts a single URL", async () => {
+    for (const [servers, expected] of [
+      [undefined, ["http://core-service"]],
+      ["https://api.example.com", ["https://api.example.com"]],
+    ] as const) {
+      const { App, grpcService } = await startup({
+        metadata: { appShortName: "setup-test", servers },
+      });
+      const server = App.listen(0);
+      try {
+        await new Promise((ok) => server.once("listening", ok));
+        const openapi = await (
+          await fetch(
+            `http://127.0.0.1:${(server.address() as any).port}/openapi`
+          )
+        ).json();
+        expect((openapi as any).servers.map(({ url }) => url)).to.deep.equal(
+          expected
+        );
+      } finally {
+        server.close();
+        grpcService.forceShutdown();
+      }
+    }
+  });
+
   it("rejects when the gRPC port cannot be bound", async () => {
     const error = await startupError({ grpcPort: 99999 });
     expect(error.code).to.equal("BAD_GRPC_BIND");
