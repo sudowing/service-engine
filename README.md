@@ -340,6 +340,16 @@ Each call (`REST`, `GraphQL` or `gRPC`) ends up building a SQL query that in mos
 |---|---|---|---|
 |`x-get-sql`|truthy|`x-sql`|SQL built by service|
 
+Rendering a query to text costs CPU, so the service does it only when the SQL is requested:
+
+| Interface | How to request it |
+|---|---|
+| REST | the `x-get-sql` header, or any `/debug/` request (whose body includes it as `sqlString`) |
+| GraphQL | select the `sql` field |
+| gRPC | not available |
+
+When it's requested, the `resource_response` log line includes the same SQL; otherwise that log line omits it.
+
 
 ### <a id="key-concepts-interfaces_query-metadata_search-counts"></a>Search Counts
 

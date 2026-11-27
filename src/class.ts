@@ -53,30 +53,37 @@ const reject = (
 };
 
 /**
- * @description Final step shared by every operation: log the SQL about to be
- * handed back and wrap it as a resolved resource.
+ * @description Final step shared by every operation: log the response and
+ * wrap it as a resolved resource. The SQL is rendered to text only when the
+ * caller asked for it (`includeSql`): then once, as `sqlString`, shared by the
+ * log line and the interface's response.
  * @param {ts.IClassResource} caller
  * @param {string} operation
  * @param {string} requestId
  * @param {*} result
+ * @param {boolean} [includeSql=false]
  * @returns {ts.IResolveResource}
  */
 const resolve = (
   caller: ts.IClassResource,
   operation: string,
   requestId: string,
-  result: { sql: any; context: ts.ISearchQueryContext; query: any }
+  result: { sql: any; context: ts.ISearchQueryContext; query: any },
+  includeSql: boolean = false
 ): ts.IResolveResource => {
+  const sqlString: string | undefined = includeSql
+    ? result.sql.toString()
+    : undefined;
   caller.logger.info(
     {
       requestId,
       resource: caller.name,
       operation,
-      sql: result.sql.toString(),
+      ...(includeSql ? { sql: sqlString } : {}),
     },
     cnst.RESOURCE_RESPONSE
   );
-  return util.resolveResource(result);
+  return util.resolveResource(includeSql ? { ...result, sqlString } : result);
 };
 
 /**
@@ -128,7 +135,13 @@ export const genericResourceCall =
       supportsReturn: caller.supportsReturn,
     });
 
-    return resolve(caller, operation, requestId, { sql, context, query });
+    return resolve(
+      caller,
+      operation,
+      requestId,
+      { sql, context, query },
+      input.includeSql
+    );
   };
 
 /**
@@ -396,11 +409,13 @@ export class Resource implements ts.IClassResource {
       supportsReturn: true,
     });
 
-    return resolve(this, operation, requestId, {
-      sql,
-      query: components,
-      context,
-    });
+    return resolve(
+      this,
+      operation,
+      requestId,
+      { sql, query: components, context },
+      input.includeSql && !subqueryContext // a subquery is part of its parent's SQL
+    );
   }
 
   /**

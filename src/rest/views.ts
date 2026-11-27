@@ -94,6 +94,9 @@ export const serviceView = ({
       | ts.IParamsProcessDelete = {
       ...input,
       requestId: reqId,
+      // render the SQL only when asked for: `x-get-sql`, or the debug
+      // category (which returns it)
+      includeSql: category === "debug" || !!ctx.get(cnst.HEADER_GET_SQL),
     };
 
     if (operation === cnst.DELETE.toLowerCase()) {
@@ -112,11 +115,8 @@ export const serviceView = ({
 
     // insert db, components
     if (serviceResponse.result) {
-      const sqlString = serviceResponse.result.sql.toString();
-      serviceResponse.result.sqlString = sqlString;
-
       if (ctx.get(cnst.HEADER_GET_SQL)) {
-        ctx.set(cnst.HEADER_SQL, sqlString);
+        ctx.set(cnst.HEADER_SQL, serviceResponse.result.sqlString);
       }
 
       if (category === "service") {
@@ -152,6 +152,7 @@ export const serviceView = ({
           const args = {
             ...payload,
             reqId,
+            includeSql: false, // the count's SQL is never returned
           };
 
           const unsupportedSearchContextKeys = ["orderBy", "page", "limit"];

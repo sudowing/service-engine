@@ -55,6 +55,8 @@ export const makeServiceResolver =
     }
 
     const query = {
+      // render the SQL only when the `sql` field is selected
+      includeSql: props.includes("sql"),
       payload:
         operation === "update"
           ? { ...payload, ...keys }
@@ -87,7 +89,7 @@ export const makeServiceResolver =
 
     if (serviceResponse.result) {
       try {
-        const sql = serviceResponse.result.sql.toString();
+        const sql = serviceResponse.result.sqlString;
         const _records = callDatabase ? await serviceResponse.result.sql : [];
         const data =
           !supportsReturn && ["create", "update"].includes(operation)
@@ -102,6 +104,7 @@ export const makeServiceResolver =
         const singleRecord = ["read", "update"].includes(operation); // used to id if response needs to pluck first item in array
 
         delete serviceResponse.result.sql;
+        delete serviceResponse.result.sqlString; // returned as `sql`
         const debug: any = {
           now: Date.now(),
           reqId,
@@ -141,6 +144,7 @@ export const makeServiceResolver =
             distinct,
             fields: _fields,
           };
+          query.includeSql = false; // the count's SQL is never returned
 
           const _searchCountResult = resource.hasSubquery
             ? callComplexResource(

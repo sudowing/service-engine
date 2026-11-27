@@ -202,6 +202,19 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - change-case 5 keeps accented characters in a non-ASCII `appShortName` or
   migration name. Resource names were already limited to `[0-9a-zA-Z_]`.
 
+### Performance
+- SQL is rendered to text only when the caller asks for it (P18): REST
+  `x-get-sql` or `/debug/`, GraphQL `sql`. Before, every call rendered it
+  once for the `resource_response` log line (even when that log level was
+  off), REST rendered it again for the header check, and GraphQL rendered
+  it even when `sql` wasn't selected. When the SQL is requested, it's
+  rendered once and shared by the response and the log. A REST search with
+  a 200-value `in` list went from 0.268 ms to 0.226 ms per request (-16%,
+  SQLite).
+- The `resource_response` log line includes `sql` only when the caller
+  requested the SQL. Request it (for example `x-get-sql: 1`) to see it in
+  the logs.
+
 ### Security
 - A redacted field can no longer be returned (P4). `redactedFields` keeps a
   column out of responses and published docs, but REST

@@ -8,6 +8,7 @@ import * as protoLoader from "@grpc/proto-loader";
 import { expect } from "chai";
 import { knex, type Knex } from "knex";
 import "mocha";
+import sinon from "sinon";
 
 import { HEALTH_PROTO_JSON, HOSTNAME } from "../health";
 import { ignite, initPostProcessing, permit } from "../index";
@@ -809,6 +810,72 @@ function integrationSuite(dialect: TDialect) {
       }).catch((e) => e);
       expect(err.code).to.equal(grpc.status.INTERNAL);
       expect(JSON.parse(err.details).message).to.equal("INTERNAL_SERVER_ERROR");
+    });
+  });
+
+  // P18: rendering SQL to text costs CPU on every call; it now happens only
+  // when the caller asks for it (REST x-get-sql or /debug/, GraphQL `sql`),
+  // and then once
+  describe("SQL rendering", () => {
+    let toString: sinon.SinonSpy;
+    before(() => {
+      let proto = Object.getPrototypeOf(db.queryBuilder());
+      while (!Object.prototype.hasOwnProperty.call(proto, "toString")) {
+        proto = Object.getPrototypeOf(proto);
+      }
+      toString = sinon.spy(proto, "toString");
+    });
+    after(() => toString.restore());
+
+    const renders = async (call: () => Promise<any>) => {
+      toString.resetHistory();
+      const result = await call();
+      return { count: toString.callCount, result };
+    };
+    const search = `/service/${P}users?id.in=1,2&|fields=id`;
+
+    it("REST renders only for x-get-sql or /debug/", async () => {
+      const plain = await renders(() => rest("GET", search));
+      expect(plain.count).to.equal(0);
+      expect(plain.result.headers.get("x-sql")).to.equal(null);
+
+      const asked = await renders(() =>
+        rest("GET", search, { headers: { "x-get-sql": "1" } })
+      );
+      expect(asked.count).to.equal(1);
+      expect(asked.result.headers.get("x-sql")).to.match(/^select /i);
+
+      const debug = await renders(() =>
+        rest("GET", `/debug/${P}users?id.in=1,2&|fields=id`)
+      );
+      expect(debug.count).to.equal(1);
+      expect(debug.result.json.serviceResponse.result.sqlString).to.match(
+        /^select /i
+      );
+    });
+
+    it("GraphQL renders only when `sql` is selected", async () => {
+      const query = (selection: string) =>
+        gql(
+          `{ Search${N}Users(payload: { in: { id: [1, 2] } }) { ${selection} } }`
+        );
+      const plain = await renders(() => query("data { id }"));
+      expect(plain.count).to.equal(0);
+      const asked = await renders(() => query("sql data { id }"));
+      expect(asked.count).to.equal(1);
+      expect(asked.result.json.data[`Search${N}Users`].sql).to.match(
+        /^select /i
+      );
+    });
+
+    it("gRPC never renders", async () => {
+      const { count } = await renders(() =>
+        rpc(`Search${N}Users`, {
+          payload: { in: { id: [1, 2] } },
+          context: { fields: "id" },
+        })
+      );
+      expect(count).to.equal(0);
     });
   });
 

@@ -231,15 +231,37 @@ describe("class", () => {
       expect(await response.result.sql).to.equal(1);
     });
 
-    it("logs the call and the generated sql", async () => {
+    it("logs the call, and the sql only when the caller asked for it", async () => {
       const resource = makeResource(db);
-      await resource.read(input({ id: 1 }));
+      const plain = await resource.read(input({ id: 1 }));
       expect((resource.logger.debug as any).lastCall.args[1]).to.equal(
         cnst.RESOURCE_CALL
       );
-      const [detail, message] = (resource.logger.info as any).lastCall.args;
+      let [detail] = (resource.logger.info as any).lastCall.args;
+      const message = (resource.logger.info as any).lastCall.args[1];
       expect(message).to.equal(cnst.RESOURCE_RESPONSE);
+      expect(detail).to.not.have.property("sql");
+      expect(plain.result).to.not.have.property("sqlString");
+
+      const asked = await resource.read(
+        input({ id: 1 }, undefined, { includeSql: true })
+      );
+      [detail] = (resource.logger.info as any).lastCall.args;
       expect(detail.sql).to.contain("from `users` where `id` = 1");
+      expect(asked.result.sqlString).to.equal(detail.sql);
+    });
+
+    it("search renders the sql once when asked, never for a subquery", async () => {
+      const resource = makeResource(db);
+      const asked = await resource.search(
+        input({ id: "1" }, undefined, { includeSql: true })
+      );
+      expect(asked.result.sqlString).to.match(/^select /);
+      const sub = await resource.search(
+        input({ id: "1" }, undefined, { includeSql: true }),
+        { subqueryContext: true }
+      );
+      expect(sub.result).to.not.have.property("sqlString");
     });
 
     it("genericResourceCall can be used directly", async () => {

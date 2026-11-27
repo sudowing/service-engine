@@ -126,6 +126,12 @@ export interface IParamsProcessBase {
   context?: any;
   requestId: string;
   apiType: string;
+  /**
+   * the caller asked for the SQL (REST `x-get-sql` or `/debug/`, GraphQL
+   * `sql`): render it once as `result.sqlString` and include it in the
+   * response log. Rendering costs CPU, so it is skipped otherwise.
+   */
+  includeSql?: boolean;
 }
 
 export interface IParamsProcessWithSearch extends IParamsProcessBase {
@@ -323,6 +329,8 @@ export interface IResolveResource {
     sql: Knex.QueryBuilder;
     context: ISearchQueryContext;
     query: any;
+    /** the SQL as text; present only when the caller asked for it */
+    sqlString?: string;
   };
 }
 
