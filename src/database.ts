@@ -117,12 +117,11 @@ export const toSearchQuery = ({
   const prefix = subquery ? "top_" : "";
   const offset = ((context.page || 1) - 1) * (context.limit || 100);
 
-  // oracle does not accept the `as` alias_name
-  const alais_declaration =
-    db.client.config.client == "oracledb" ? " " : " as ";
-
+  // subqueries are nested as query builders, so their values stay bound
+  // parameters (they used to be rendered to text with the values inlined).
+  // knex writes the alias per dialect (Oracle takes no `as`).
   const main: any = subquery
-    ? db.raw(`(${subquery.toString()})${alais_declaration}${prefix}main`)
+    ? subquery.as(`${prefix}main`)
     : sqlSchemaResource(schemaResource);
 
   // db_lookup: select or distinct
@@ -133,15 +132,7 @@ export const toSearchQuery = ({
   const base = db_lookup.from(main);
   const query = !aggregationFn
     ? base
-    : db
-        .select()
-        .from(
-          db.raw(
-            `(${aggregationFn(
-              base
-            ).toString()})${alais_declaration}${prefix}complex`
-          )
-        );
+    : db.select().from(aggregationFn(base).as(`${prefix}complex`));
 
   return (
     query
@@ -354,10 +345,8 @@ export const genCountQuery = (
     .clear("limit")
     .clear("offset");
 
-  const count_alias =
-    db.client.config.client == "oracledb" ? "" : " as count_query";
-
-  const count_query = db.from(db.raw(`(${counted.toString()})${count_alias}`));
+  // nested as a builder: the search's values stay bound parameters
+  const count_query = db.from(counted.as("count_query"));
   // this is needed to make the db result mysql/postgres agnostic
   return count_query.count("* as count");
 };

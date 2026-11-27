@@ -220,6 +220,15 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   two queries overlap. `resourceSearchMiddleware` now runs once per counted
   request (it ran twice). A counted request uses two pool connections at
   the same time.
+- Complex-resource subqueries and count queries keep their values as bound
+  parameters (P20). They used to render the inner query to text with every
+  value inlined and embed that text in the outer query. Each distinct value
+  then produced distinct SQL text, which defeated plan reuse on SQL Server
+  and Oracle, and the nesting relied on knex's literal escaping. They also
+  cost a SQL render on every counted or complex request. The derived-table
+  aliases are now quoted identifiers (`as "top_main"`, `as "count_query"`;
+  no `as` on Oracle), so `x-sql` / `sql` output for these queries differs
+  in that detail.
 - Startup builds the GraphQL schema once (P21). The REST router rebuilt the
   whole GraphQL module (SDL, resolvers, executable schema) only to serve
   its SDL at `/schema`. With 300 tables, `ignite()` went from about 738 ms

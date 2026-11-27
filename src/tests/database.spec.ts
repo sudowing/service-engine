@@ -159,12 +159,12 @@ describe("database", () => {
     for (const [client, expected] of [
       [
         "pg",
-        `select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) as top_main group by "name") as top_complex where ("n" >= 2) order by "n" desc limit 10 offset 20`,
+        `select * from (select "name", count(id) as n from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) as "top_main" group by "name") as "top_complex" where ("n" >= 2) order by "n" desc limit 10 offset 20`,
       ],
       [
         // oracle does not accept `as` for subquery aliases
         "oracledb",
-        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) top_main group by "name") top_complex where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
+        `select * from (select row_.*, ROWNUM rownum_ from (select * from (select "name", count(id) as "n" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1)) "top_main" group by "name") "top_complex" where ("n" >= 2) order by "n" desc) row_ where rownum <= 30) where rownum_ > 20`,
       ],
     ]) {
       it(`wraps the subquery and applies calculated fields (${client})`, () => {
@@ -186,6 +186,10 @@ describe("database", () => {
           subqueryOptions: { subquery, aggregationFn },
         } as any);
         expect(sql.toString()).to.equal(expected);
+        // P20: the subquery's values are bound parameters, not SQL text
+        const { sql: text, bindings } = sql.toSQL();
+        expect(text).to.not.contain("'x'");
+        expect(bindings.slice(0, 3)).to.deep.equal(["x", 1, 2]);
       });
     }
 
@@ -199,8 +203,16 @@ describe("database", () => {
       } as any);
       const before = search.toString();
       expect(database.genCountQuery(db, search).toString()).to.equal(
-        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1)) as count_query`
+        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1)) as "count_query"`
       );
+      // P20: the count's values are bound parameters, not SQL text
+      const { sql: text, bindings } = database
+        .genCountQuery(db, search)
+        .toSQL();
+      expect(text).to.equal(
+        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = ? and "n" > ? and "n" >= ?)) as "count_query"`
+      );
+      expect(bindings).to.deep.equal(["x", 1, 1]);
       // P19: the search query is untouched, so both can run at once
       expect(search.toString()).to.equal(before);
       expect(before).to.match(/order by "n" desc limit \d+ offset \d+$/);

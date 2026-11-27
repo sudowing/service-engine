@@ -1099,6 +1099,25 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P20: count queries and complex-resource subqueries used to render
+    // their inner query to text (inlining the values) to nest it
+    it("counts and complex resources nest queries without rendering", async () => {
+      const counted = await renders(() =>
+        rest("GET", search, { headers: { "x-get-count": "1" } })
+      );
+      expect(counted.count).to.equal(0);
+      expect(Number(counted.result.headers.get("x-count"))).to.equal(2);
+
+      const complex = await renders(() =>
+        rest("GET", `/service/${P}i001_post_counts:${P}posts?%3Euser_id=1`, {
+          headers: { "x-get-count": "1" },
+        })
+      );
+      expect(complex.count).to.equal(0);
+      expect(complex.result.json).to.have.length(1);
+      expect(Number(complex.result.headers.get("x-count"))).to.equal(1);
+    });
+
     it("gRPC never renders", async () => {
       const { count } = await renders(() =>
         rpc(`Search${N}Users`, {
