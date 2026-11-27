@@ -1379,6 +1379,38 @@ export const encodeStruct = (data: { [key: string]: any }) => {
 };
 
 /**
+ * @description Finds database resources whose published names collide.
+ * Names are `${schema}_${table}`, so `a_b.c` and `a.b_c` are both `a_b_c`.
+ * For each collision it reports the colliding resources in survey order and
+ * the one the service uses (the last surveyed: its schema and table receive
+ * the queries, while the columns of all of them are merged).
+ * @param {Array<{resource_schema: string, resource_name: string}>} rows survey rows
+ * @returns {Array<{publishedName: string, resources: string[], used: string}>}
+ */
+export const resourceNameCollisions = (
+  rows: { resource_schema: string; resource_name: string }[]
+) => {
+  const byName = new Map<string, string[]>();
+  for (const { resource_schema, resource_name } of rows) {
+    const name = `${resource_schema}_${resource_name}`;
+    const qualified = resource_schema
+      ? `${resource_schema}.${resource_name}`
+      : resource_name;
+    const resources = byName.get(name) || [];
+    if (!resources.includes(qualified)) resources.push(qualified);
+    byName.set(name, resources);
+  }
+  return [...byName.entries()]
+    .filter(([, resources]) => resources.length > 1)
+    .map(([publishedName, resources]) => ({
+      // not `name`: that is bunyan's own field (the app name) in the log line
+      publishedName,
+      resources,
+      used: resources[resources.length - 1],
+    }));
+};
+
+/**
  * @description Encodes any JSON value as a `google.protobuf.Value` message
  * (P11): objects, arrays, strings, numbers, booleans and JSON null. A SQL
  * NULL (`null` / `undefined`) returns `null`, leaving the optional field

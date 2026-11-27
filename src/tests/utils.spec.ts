@@ -768,6 +768,43 @@ describe("utils", () => {
   });
 
   // P11: JSON columns are google.protobuf.Value
+  // P16: `${schema}_${table}` names can collide; startup only warns
+  describe("resourceNameCollisions", () => {
+    const row = (resource_schema: string, resource_name: string) => ({
+      resource_schema,
+      resource_name,
+    });
+
+    it("reports resources published under the same name, and which one is used", () => {
+      expect(
+        utils.resourceNameCollisions([
+          // one row per column: a resource appears many times
+          row("a_b", "c"),
+          row("a_b", "c"),
+          row("public", "users"),
+          row("a", "b_c"),
+          row("a", "b_c"),
+        ])
+      ).to.deep.equal([
+        {
+          publishedName: "a_b_c",
+          resources: ["a_b.c", "a.b_c"],
+          used: "a.b_c",
+        },
+      ]);
+    });
+
+    it("reports nothing when every name is unique", () => {
+      expect(
+        utils.resourceNameCollisions([
+          row("public", "users"),
+          row("public", "posts"),
+          row("", "logs"), // sqlite: no schema
+        ])
+      ).to.deep.equal([]);
+    });
+  });
+
   describe("encodeValue", () => {
     it("encodes every JSON value kind", () => {
       expect(utils.encodeValue({ a: [1, null, "x", false] })).to.deep.equal({

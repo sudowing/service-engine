@@ -24,6 +24,7 @@ import {
   genDatabaseResourceValidators,
   permitted,
   publicationPolicy,
+  resourceNameCollisions,
 } from "./utils";
 
 /**
@@ -155,6 +156,15 @@ export const prepare = async ({
       });
     }
   );
+
+  // two resources can publish the same name (`a_b.c` and `a.b_c` are both
+  // `a_b_c`). An edge case: warn and carry on (P16)
+  for (const collision of resourceNameCollisions(dbResourceRawRows)) {
+    logger.warn(
+      collision,
+      `resource name collision: ${collision.resources.join(" and ")} are both published as "${collision.publishedName}". Queries go to ${collision.used} and the columns of all of them are merged. Rename one, or keep it out of the service with permissions.`
+    );
+  }
 
   const mapSchemaResources = dbResourceRawRows.reduce(
     (resourceMap, { resource_schema, resource_name }) => ({
