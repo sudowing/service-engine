@@ -189,17 +189,21 @@ describe("database", () => {
       });
     }
 
-    it("genCountQuery drops the limit and wraps the query", () => {
+    it("genCountQuery counts a copy without ordering or pagination", () => {
       const { db, base } = setup("pg");
       const search = database.toSearchQuery({
         ...base,
         components: components.slice(0, 3),
-        context: context({ page: 1 }),
+        context: context({ page: 3 }),
         subqueryOptions: {},
       } as any);
+      const before = search.toString();
       expect(database.genCountQuery(db, search).toString()).to.equal(
-        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1) order by "n" desc) as count_query`
+        `select count(*) as "count" from (select "name", "n" from "public"."places" where ("name" = 'x' and "n" > 1 and "n" >= 1)) as count_query`
       );
+      // P19: the search query is untouched, so both can run at once
+      expect(search.toString()).to.equal(before);
+      expect(before).to.match(/order by "n" desc limit \d+ offset \d+$/);
     });
   });
 

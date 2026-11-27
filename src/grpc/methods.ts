@@ -109,7 +109,16 @@ export const grpcMethodGenerator =
 
     if (serviceResponse.result) {
       try {
-        const _records = await serviceResponse.result.sql;
+        // the count is built from the validated search query itself and runs
+        // alongside it (it used to re-run the whole search pipeline after)
+        const countQuery =
+          operation === "search" && options.count
+            ? genCountQuery(resource.db, serviceResponse.result.sql)
+            : undefined;
+        const [_records, countRows] = await Promise.all([
+          serviceResponse.result.sql,
+          countQuery,
+        ]);
 
         const data =
           !resource.supportsReturn && ["create", "update"].includes(operation)
@@ -129,39 +138,8 @@ export const grpcMethodGenerator =
           data: singleRecord ? (data.length ? data[0] : null) : data,
         };
 
-        if (operation === "search" && options.count) {
-          // later could apply to update & delete
-
-          const { separator, notWhere, statementContext, distinct, fields } =
-            query.context;
-          query.context = {
-            separator,
-            notWhere,
-            statementContext,
-            distinct,
-            fields,
-          };
-
-          const _searchCountResult = resource.hasSubquery
-            ? callComplexResource(
-                resourcesMap,
-                resource.name,
-                operation,
-                query,
-                subPayload
-              )
-            : resource[operation](query);
-
-          const { result: searchCountResult } = await _searchCountResult; // validation is now async!
-
-          const sqlSearchCount = genCountQuery(
-            resource.db,
-            searchCountResult.sql
-          );
-
-          const [{ count }] = await sqlSearchCount; // can/should maybe log this
-
-          response.count = count;
+        if (countRows) {
+          response.count = countRows[0].count;
         }
 
         const transformJson = (record) => {

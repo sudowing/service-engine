@@ -90,7 +90,15 @@ export const makeServiceResolver =
     if (serviceResponse.result) {
       try {
         const sql = serviceResponse.result.sqlString;
-        const _records = callDatabase ? await serviceResponse.result.sql : [];
+        // the count is built from the validated search query itself and runs
+        // alongside it (it used to re-run the whole search pipeline after)
+        const countQuery =
+          callDatabase && operation === "search" && options.count
+            ? genCountQuery(resource.db, serviceResponse.result.sql)
+            : undefined;
+        const [_records, countRows] = callDatabase
+          ? await Promise.all([serviceResponse.result.sql, countQuery])
+          : [[], undefined];
         const data =
           !supportsReturn && ["create", "update"].includes(operation)
             ? operation === "update"
@@ -127,45 +135,8 @@ export const makeServiceResolver =
           debug,
         };
 
-        if (callDatabase && operation === "search" && options.count) {
-          // later could apply to update & delete
-
-          const {
-            separator,
-            notWhere,
-            statementContext,
-            distinct,
-            fields: _fields,
-          } = query.context;
-          query.context = {
-            separator,
-            notWhere,
-            statementContext,
-            distinct,
-            fields: _fields,
-          };
-          query.includeSql = false; // the count's SQL is never returned
-
-          const _searchCountResult = resource.hasSubquery
-            ? callComplexResource(
-                resourcesMap,
-                resource.name,
-                operation,
-                query,
-                subPayload
-              )
-            : resource[operation](query);
-
-          const { result: searchCountResult } = await _searchCountResult; // validation is now async!
-
-          const sqlSearchCount = genCountQuery(
-            resource.db,
-            searchCountResult.sql
-          );
-
-          const [{ count }] = await sqlSearchCount; // can/should maybe log this
-
-          response.count = count;
+        if (countRows) {
+          response.count = countRows[0].count;
         }
 
         return response;

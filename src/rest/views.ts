@@ -120,9 +120,20 @@ export const serviceView = ({
       }
 
       if (category === "service") {
+        // the count is built from the validated search query itself and runs
+        // alongside it (it used to re-run parsing, middleware and validation,
+        // then wait for the records)
+        const countQuery =
+          operation === "search" && ctx.get(cnst.HEADER_GET_COUNT)
+            ? genCountQuery(db, serviceResponse.result.sql)
+            : undefined;
         try {
-          const _records = await serviceResponse.result.sql;
+          const [_records, countRows] = await Promise.all([
+            serviceResponse.result.sql,
+            countQuery,
+          ]);
           records = resourcesMap[resource].transformRecords(_records);
+          if (countRows) ctx.set(cnst.HEADER_COUNT, countRows[0].count);
         } catch (err) {
           records = [
             {
@@ -141,37 +152,6 @@ export const serviceView = ({
           logger.error(records[0], cnst.DB_CALL_FAILED);
           ctx.response.status = HTTP_STATUS.INTERNAL_SERVER_ERROR;
           dbCallSuccessful = false;
-        }
-
-        if (
-          dbCallSuccessful &&
-          operation === "search" &&
-          ctx.get(cnst.HEADER_GET_COUNT)
-        ) {
-          // TODO: instead of building new object `args` -- can prob just delete keys from `payload`
-          const args = {
-            ...payload,
-            reqId,
-            includeSql: false, // the count's SQL is never returned
-          };
-
-          const unsupportedSearchContextKeys = ["orderBy", "page", "limit"];
-          unsupportedSearchContextKeys.forEach((key) => {
-            if (args.context.hasOwnProperty(key)) {
-              delete args.context[key];
-            }
-          });
-
-          const _asyncServiceResponseCount = resourcesMap[resource].hasSubquery
-            ? callComplexResource(resourcesMap, resource, operation, args)
-            : resourcesMap[resource][operation](args);
-
-          const { result: searchCountResult } =
-            await _asyncServiceResponseCount;
-
-          const sqlSearchCount = genCountQuery(db, searchCountResult.sql);
-          const [{ count }] = await sqlSearchCount; // can/should maybe log this
-          ctx.set(cnst.HEADER_COUNT, count);
         }
       }
       delete serviceResponse.result.sql;

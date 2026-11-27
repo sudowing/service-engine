@@ -294,19 +294,31 @@ export const aggregationFnBuilder =
     return groupBy ? knex_query.groupBy(groupBy) : knex_query;
   };
 
+/**
+ * @description The count for a search, built from the search's own
+ * (already validated) query: a copy without ordering and pagination, wrapped
+ * in `count(*)`. The search query itself is not modified, so both can run at
+ * the same time.
+ * @param {Knex} db
+ * @param {Knex.QueryBuilder} knex_query the search query
+ * @returns {Knex.QueryBuilder}
+ */
 export const genCountQuery = (
   db,
   knex_query: Knex.QueryBuilder
 ): Knex.QueryBuilder => {
-  // explictely remove sql limit (offset is intentionally left in place)
-  knex_query.clear("limit");
+  // pagination would count one page; ordering is wasted work (and SQL Server
+  // rejects ORDER BY in a derived table without TOP / OFFSET)
+  const counted = knex_query
+    .clone()
+    .clear("order")
+    .clear("limit")
+    .clear("offset");
 
   const count_alias =
     db.client.config.client == "oracledb" ? "" : " as count_query";
 
-  const count_query = db.from(
-    db.raw(`(${knex_query.toString()})${count_alias}`)
-  );
+  const count_query = db.from(db.raw(`(${counted.toString()})${count_alias}`));
   // this is needed to make the db result mysql/postgres agnostic
   return count_query.count("* as count");
 };

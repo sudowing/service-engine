@@ -44,6 +44,7 @@ function integrationSuite(dialect: TDialect) {
   let client: any;
   let root: string;
   let base: string;
+  let middlewareCalls = 0;
 
   const http = async (
     method: string,
@@ -103,7 +104,10 @@ function integrationSuite(dialect: TDialect) {
       resourcePermissions: { [`${P}ro_items`]: permit().read() },
       redactedFields: { [`${P}users`]: ["secret"] },
       resourceSearchMiddleware: {
-        [`${P}logs`]: (query) => ({ ...query, "level.gte": "1" }),
+        [`${P}logs`]: (query) => {
+          middlewareCalls++;
+          return { ...query, "level.gte": "1" };
+        },
       },
       complexResources: [
         {
@@ -366,6 +370,39 @@ function integrationSuite(dialect: TDialect) {
       expect(error.extensions.detail.error[0].error).to.contain(
         "'limit' must be a whole number of 1 or more (received -1)"
       );
+    });
+
+    // P19: the count is derived from the validated search instead of
+    // re-running the pipeline (middleware ran twice per counted request)
+    it("counts without re-running the search pipeline, on every page", async () => {
+      const logs = `/service/${P}logs?|fields=msg&|orderBy=msg`;
+      const calls = middlewareCalls;
+      const page2 = await rest("GET", `${logs}&|limit=1&|page=2`, {
+        headers: { "x-get-count": "1" },
+      });
+      expect(page2.json.map(({ msg }) => msg)).to.deep.equal(["m2"]);
+      expect(Number(page2.headers.get("x-count"))).to.equal(2);
+      expect(middlewareCalls - calls).to.equal(1);
+
+      const gqlCount = await gql(
+        `{ Search${N}Logs(context: { limit: 1, page: 2, orderBy: "msg" }, options: { count: true }) { count data { msg } } }`
+      );
+      expect(gqlCount.json.data[`Search${N}Logs`].data).to.deep.equal([
+        { msg: "m2" },
+      ]);
+      expect(Number(gqlCount.json.data[`Search${N}Logs`].count)).to.equal(2);
+      expect(middlewareCalls - calls).to.equal(2);
+    });
+
+    // P1: the count of a complex resource ignored its `>` subresource filters
+    it("counts complex resources with their subresource filters", async () => {
+      const { json, headers } = await rest(
+        "GET",
+        `/service/${P}i001_post_counts:${P}posts?%3Euser_id=2`,
+        { headers: { "x-get-count": "1" } }
+      );
+      expect(json).to.have.length(1);
+      expect(Number(headers.get("x-count"))).to.equal(1);
     });
 
     it("rejects bad searches with 400", async () => {

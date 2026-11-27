@@ -211,6 +211,15 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   rendered once and shared by the response and the log. A REST search with
   a 200-value `in` list went from 0.268 ms to 0.226 ms per request (-16%,
   SQLite).
+- Search counts (REST `x-get-count`, GraphQL / gRPC `options.count`) are
+  built from the validated search query and run alongside it (P19). They
+  used to re-run context parsing, middleware and validation, then wait for
+  the records query to finish. On Postgres, a counted search went from
+  0.33 ms to 0.26 ms, and the count's own cost from 0.092 ms to 0.024 ms.
+  On a networked database the saving is about one round trip, because the
+  two queries overlap. `resourceSearchMiddleware` now runs once per counted
+  request (it ran twice). A counted request uses two pool connections at
+  the same time.
 - Startup builds the GraphQL schema once (P21). The REST router rebuilt the
   whole GraphQL module (SDL, resolvers, executable schema) only to serve
   its SDL at `/schema`. With 300 tables, `ignite()` went from about 738 ms
@@ -219,6 +228,13 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - The `resource_response` log line includes `sql` only when the caller
   requested the SQL. Request it (for example `x-get-sql: 1`) to see it in
   the logs.
+
+### Fixed
+- REST `x-count` for a complex resource ignored the `>` subresource filters
+  and `]` context, so it counted the unfiltered subresource (P1). It's now
+  derived from the records query itself (P19).
+- A failing REST count query answered a bare `Internal Server Error`; it
+  now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
 - `page` and `limit` must be whole numbers of 1 or more on every interface
