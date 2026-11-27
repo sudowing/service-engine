@@ -413,3 +413,44 @@ export interface IConfigServicePermission {
   systemPermissions: number;
   resourcePermissions: IObjectStringByNumber;
 }
+
+export interface IReadinessOptions {
+  /** no database answer within this many ms: not ready (default 2000) */
+  timeoutMs?: number;
+  /** a database answer slower than this many ms: degraded (default 500) */
+  warnAfterMs?: number;
+  /** probes within this many ms share one database check (default 1000) */
+  cacheMs?: number;
+}
+
+export type TReadinessStatus = "ready" | "degraded" | "not_ready";
+
+export interface IReadinessReport {
+  status: TReadinessStatus;
+  hostname: string;
+  serviceVersion: string;
+  timestamp: number;
+  uptimeMs: number;
+  checks: {
+    database: {
+      status: "up" | "slow" | "down" | "unknown";
+      latencyMs: number;
+      dialect: string;
+      warnAfterMs?: number;
+      error?: { code: string; message: string; driverCode?: string };
+    };
+    pool?: {
+      status: "up" | "saturated";
+      used: number;
+      free: number;
+      pending: number;
+      max: number;
+    };
+    grpc?: { status: "up" | "down"; port: number | string };
+  };
+}
+
+export interface IGrpcState {
+  port: number | string;
+  serving: boolean;
+}

@@ -212,6 +212,14 @@ export const HEADER_GET_SQL = "x-get-sql";
 export const HEADER_SQL = "x-sql";
 export const HEADER_GET_COUNT = "x-get-count";
 export const HEADER_COUNT = "x-count";
+export const HEADER_SERVED_BY = "x-served-by";
+
+// readiness (`/readyz`, grpc.health.v1)
+export const DEFAULT_READINESS = {
+  timeoutMs: 2000, // no answer within this: not ready
+  warnAfterMs: 500, // slower than this: degraded
+  cacheMs: 1000, // probes within this window share one database check
+};
 
 export const REGEX_CHAR = /(character|varchar|nchar|varying)\((?<len>\d+)\)/;
 export const REGEX_NON_DIGIT = /\D/g;

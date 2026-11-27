@@ -56,7 +56,9 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [Change ](#application-recommendations_change-management-db-migrations)
     * [Soft Delete](#application-recommendations_soft-delete)
 * [Key REST Endpoints](#rest-endpoints)
-    * [Health Check](#rest-endpoints_health_check)
+    * [Health Check (liveness)](#rest-endpoints_health_check)
+    * [Readiness Check](#rest-endpoints_readiness_check)
+    * [`x-served-by` header](#rest-endpoints_served_by)
     * [OpenAPI 3](#rest-endpoints_open_api_3)
     * [.proto file](#rest-endpoints_proto_file)
     * [GraphQL SDL](#rest-endpoints_graph_ql_sdl)
@@ -658,10 +660,58 @@ If you give users features to delete records in bulk -- they'll misuse it. And i
 
 ##### [Video Overview](https://youtu.be/sfmAO4pWC14)
 
-## <a id="rest-endpoints_health_check"></a>Health Check
+## <a id="rest-endpoints_health_check"></a>Health Check (liveness)
 **endpoint**: `/healthz`
 
-A health check route is available at this endpoint. The response provides metadata for the service and some information about the DB dialect that is powering the server.
+A health check route is available at this endpoint. The response provides metadata for the service, the `hostname` of the instance, and some information about the DB dialect that is powering the server. It answers 200 whenever the process is up and **never checks the database**, so use it as the liveness probe: restarting a container can't fix a database outage.
+
+## <a id="rest-endpoints_readiness_check"></a>Readiness Check
+**endpoint**: `/readyz`
+
+Answers whether this instance should receive traffic. It runs `select 1` with a timeout and reports the connection pool and the gRPC server:
+
+| `status` | HTTP | When |
+|---|---|---|
+| `ready` | 200 | everything answers |
+| `degraded` | 200 | the database is slower than `warnAfterMs`, or the pool is saturated. The instance stays in rotation, so a traffic spike can't take every instance out at once. |
+| `not_ready` | 503 | the database errors or doesn't answer within `timeoutMs`, or the gRPC server stopped |
+
+```json
+{
+  "status": "ready",
+  "hostname": "orders-api-7d9f8c6b5-x2k4p",
+  "serviceVersion": "2.0.0",
+  "timestamp": 1764255998123,
+  "uptimeMs": 86400512,
+  "checks": {
+    "database": { "status": "up", "latencyMs": 3, "dialect": "pg" },
+    "pool": { "status": "up", "used": 2, "free": 8, "pending": 0, "max": 10 },
+    "grpc": { "status": "up", "port": 50051 }
+  }
+}
+```
+
+A failing database check carries `error: { code, message }`, where `code` is one of `DB_UNREACHABLE`, `DB_TIMEOUT` or `POOL_SATURATED`. The message never contains hosts, users or database names; the full driver error is logged when readiness changes. Probes within `cacheMs` share one check.
+
+```js
+ignite({
+  db, metadata,
+  readiness: { timeoutMs: 2000, warnAfterMs: 500, cacheMs: 1000 }, // defaults
+})
+```
+
+The gRPC port also serves the standard health service, `grpc.health.v1.Health` (`Check` and `Watch`), backed by the same check: `ready` and `degraded` answer `SERVING`, `not_ready` answers `NOT_SERVING`. The service names are `""` (the whole server) and `service.<AppShortName>`.
+
+```yaml
+# Kubernetes
+livenessProbe:  { httpGet: { path: /healthz, port: 8080 } }
+readinessProbe: { httpGet: { path: /readyz, port: 8080 } }
+# or, for gRPC: readinessProbe: { grpc: { port: 50051 } }
+```
+
+## <a id="rest-endpoints_served_by"></a>`x-served-by` header
+
+Every HTTP response, error responses included, carries `x-served-by: <hostname>`, and every gRPC response carries the same key as initial metadata. In Kubernetes the hostname is the pod name, in Docker the container id, so any response tells you which instance served it. On a public API this reveals internal instance names; turn it off with `ignite({ servedByHeader: false })`.
 
 ## <a id="rest-endpoints_open_api_3"></a>OpenAPI 3
 **endpoint**: `/openapi`

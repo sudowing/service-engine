@@ -22,8 +22,10 @@ import {
   IObjectStringByGeneric,
   IServicePermission,
   IConfigServicePermission,
+  IReadinessOptions,
 } from "./interfaces";
-import { prepRequestForService } from "./middleware";
+import { HOSTNAME } from "./health";
+import { prepRequestForService, servedBy } from "./middleware";
 import { StartupError, prepare } from "./setup";
 
 export { StartupError } from "./setup";
@@ -50,6 +52,8 @@ export const ignite = async ({
   paginationLimit,
   grpcPort,
   redactedFields,
+  readiness,
+  servedByHeader = true,
 }: {
   db: any;
   metadata: any;
@@ -60,6 +64,10 @@ export const ignite = async ({
   paginationLimit?: string | number;
   grpcPort?: string | number;
   redactedFields?: IObjectStringByGeneric<string[]>;
+  /** `/readyz` and gRPC health thresholds */
+  readiness?: IReadinessOptions;
+  /** send `x-served-by: <hostname>` on every response (default true) */
+  servedByHeader?: boolean;
 }) => {
   // only if db is postgres. will have to alter for mysql etc
   const st = knexPostgis(db);
@@ -115,6 +123,8 @@ export const ignite = async ({
       pageLimit,
       grpcPort: grpcPort || DEFAULT_GRPC_PORT,
       redactedFields: redactedFields || {},
+      readiness: readiness || {},
+      servedByHeader,
     });
 
   const { schema, context } = AppModule;
@@ -132,8 +142,10 @@ export const ignite = async ({
   );
   await apolloServer.start();
 
-  const App = new Koa()
-    .use(cors())
+  const App = new Koa();
+  // first, so every response carries it (404s and errors included)
+  if (servedByHeader) App.use(servedBy(HOSTNAME));
+  App.use(cors())
     .use(
       bodyParser({
         // koa-bodyparser@4 assigned `ctx.request.body = {}` for every method;

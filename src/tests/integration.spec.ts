@@ -9,6 +9,7 @@ import { expect } from "chai";
 import { knex, type Knex } from "knex";
 import "mocha";
 
+import { HEALTH_PROTO_JSON, HOSTNAME } from "../health";
 import { ignite, initPostProcessing, permit } from "../index";
 import { supportsReturnOnCreateAndUpdate } from "../utils";
 
@@ -147,6 +148,43 @@ function integrationSuite(dialect: TDialect) {
       });
       expect(json.db_info).to.include({ dialect, pageLimit: 50 });
       expect(json.db_info.version).to.be.a("string").and.not.equal("");
+    });
+
+    it("healthz is liveness only and names the host", async () => {
+      const { status, json } = await http("GET", "/healthz");
+      expect(status).to.equal(200);
+      expect(json.hostname).to.equal(HOSTNAME);
+    });
+
+    it("readyz reports ready with database, pool and gRPC checks", async () => {
+      const { status, json, headers } = await http("GET", "/readyz");
+      expect(status).to.equal(200);
+      expect(headers.get("cache-control")).to.equal("no-store");
+      expect(json).to.include({ status: "ready", hostname: HOSTNAME });
+      expect(json.serviceVersion).to.be.a("string");
+      expect(json.uptimeMs).to.be.a("number");
+      expect(json.checks.database).to.include({ status: "up", dialect });
+      expect(json.checks.pool.status).to.equal("up");
+      expect(json.checks.pool.max).to.be.a("number");
+      expect(json.checks.grpc).to.deep.equal({ status: "up", port: grpcPort });
+    });
+
+    it("sends x-served-by on every response, errors included", async () => {
+      const responses = [
+        await http("GET", "/healthz"),
+        await rest("GET", `/service/${P}users?|limit=1`), // 200
+        await rest("GET", "/service/nope"), // 404 from the view
+        await http("GET", "/no/such/route"), // 404 from koa
+        await rest("GET", `/service/${P}users?nope=1`), // 400
+        await rest("POST", `/service/${P}users`, { body: "{not json" }), // 422 thrown by the body parser
+        await gql("{ __typename }"),
+      ];
+      expect(responses.map(({ status }) => status)).to.deep.equal([
+        200, 200, 404, 404, 400, 422, 200,
+      ]);
+      for (const { headers } of responses) {
+        expect(headers.get("x-served-by")).to.equal(HOSTNAME);
+      }
     });
 
     it("documents only the correct `separator` spelling", async () => {
@@ -614,6 +652,39 @@ function integrationSuite(dialect: TDialect) {
         "alpha",
       ]);
       expect(Number(search.count)).to.equal(2);
+    });
+
+    it("sends x-served-by as gRPC initial metadata", async () => {
+      const served = await new Promise((resolve, reject) => {
+        const call = client[`Read${N}Users`]({ id: 1 }, (err) =>
+          err ? reject(err) : undefined
+        );
+        call.on("metadata", (md) => resolve(md.get("x-served-by")));
+      });
+      expect(served).to.deep.equal([HOSTNAME]);
+    });
+
+    it("serves grpc.health.v1 from the readiness check", async () => {
+      const pkg: any = grpc.loadPackageDefinition(
+        protoLoader.fromJSON(HEALTH_PROTO_JSON as any, { enums: String })
+      );
+      const health = new pkg.grpc.health.v1.Health(
+        `127.0.0.1:${grpcPort}`,
+        grpc.credentials.createInsecure()
+      );
+      const check = (service: string): Promise<any> =>
+        new Promise((resolve) =>
+          health.Check({ service }, (err, res) => resolve(err || res))
+        );
+      try {
+        expect(await check("")).to.deep.equal({ status: "SERVING" });
+        expect(await check("service.TestApp")).to.deep.equal({
+          status: "SERVING",
+        });
+        expect((await check("nope")).code).to.equal(grpc.status.NOT_FOUND);
+      } finally {
+        health.close();
+      }
     });
 
     it("accepts context.separator", async () => {

@@ -202,6 +202,18 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - change-case 5 keeps accented characters in a non-ASCII `appShortName` or
   migration name. Resource names were already limited to `[0-9a-zA-Z_]`.
 
+### Added
+- `GET /readyz` readiness check: `select 1` with a timeout, plus pool and gRPC
+  state. Answers 200 (`ready` / `degraded`) or 503 (`not_ready`); errors carry
+  a stable code and never connection details. Results are cached for 1 s.
+  Configure with `ignite({ readiness: { timeoutMs, warnAfterMs, cacheMs } })`.
+  `/healthz` is unchanged and stays the liveness check.
+- The standard gRPC health service `grpc.health.v1.Health` (`Check`, `Watch`)
+  on the gRPC port, backed by the same check.
+- `hostname` in the `/healthz` and `/readyz` bodies, and an `x-served-by:
+  <hostname>` header on every HTTP response (errors included) and as gRPC
+  initial metadata. Disable the header with `ignite({ servedByHeader: false })`.
+
 ### Removed
 - Unused dependencies: js-yaml, jsonwebtoken, http-status-codes,
   joi-to-swagger, koa-router, uuid, install. `bundledDependencies` dropped.

@@ -2,6 +2,7 @@ import Router from "@koa/router";
 
 import * as cnst from "../const";
 import { gqlModule } from "../graphql";
+import { HOSTNAME } from "../health";
 
 import { genResourcesMap, publicationPolicy } from "../utils";
 
@@ -30,7 +31,8 @@ export const serviceRouters = async ({
   hardDelete,
   supportsReturn,
   permissions,
-}) => {
+  checkReadiness,
+}: any) => {
   const appRouter = new Router();
   const serviceRouter = new Router({
     prefix: metadata.routerPrefix,
@@ -95,14 +97,25 @@ export const serviceRouters = async ({
     ctx.response.body = typeDefsString;
   });
 
+  // liveness: the process is up. Never checks the database, so an outage
+  // takes instances out of rotation (`/readyz`) instead of restarting them
   appRouter.get("/healthz", (ctx) => {
     const { db_info, ...rest } = metadata;
     ctx.response.body = {
       serviceVersion: cnst.SERVICE_VERSION,
+      hostname: HOSTNAME,
       timestamp: Date.now(),
       metadata: rest,
       db_info,
     };
+  });
+
+  // readiness: 200 for ready / degraded, 503 for not_ready
+  appRouter.get("/readyz", async (ctx) => {
+    const report = await checkReadiness();
+    ctx.set("Cache-Control", "no-store");
+    ctx.response.status = report.status === "not_ready" ? 503 : 200;
+    ctx.response.body = report;
   });
 
   appRouter.get("/openapi", async (ctx) => {

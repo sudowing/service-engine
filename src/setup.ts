@@ -14,9 +14,10 @@ import {
 } from "./const";
 import { aggregationFnBuilder } from "./database";
 import { getDatabaseResources } from "./dialects";
-import { TDatabaseResources } from "./interfaces";
+import { IGrpcState, TDatabaseResources } from "./interfaces";
 
 import { gqlModule } from "./graphql";
+import { grpcHealthService, readinessCheck, withServedBy } from "./health";
 import { grpcModule } from "./grpc";
 import { serviceRouters } from "./rest";
 
@@ -59,7 +60,9 @@ export const prepare = async ({
   pageLimit,
   grpcPort,
   redactedFields,
-}) => {
+  readiness = {},
+  servedByHeader = true,
+}: any) => {
   // these are specific to the db engine version
   const {
     dbSurveyQuery,
@@ -294,6 +297,15 @@ export const prepare = async ({
     logger,
   });
 
+  // readiness: `/readyz` and grpc.health.v1 share one check
+  const grpcState: IGrpcState = { port: grpcPort, serving: false };
+  const checkReadiness = readinessCheck({
+    db,
+    logger,
+    grpcState,
+    options: readiness,
+  });
+
   const { appRouter, serviceRouter } = await serviceRouters({
     db,
     st,
@@ -308,6 +320,7 @@ export const prepare = async ({
     hardDelete,
     supportsReturn,
     permissions,
+    checkReadiness,
   });
 
   // setup grpc service
@@ -322,7 +335,17 @@ export const prepare = async ({
   });
   const protoService = grpc.loadPackageDefinition(packageDefinition).service;
   const grpcService = new grpc.Server();
-  grpcService.addService(protoService[AppShortName].service, grpcMethods);
+  const health = grpcHealthService(checkReadiness, [
+    "",
+    `service.${AppShortName}`,
+  ]);
+  const handlers = (methods) =>
+    servedByHeader ? withServedBy(methods) : methods;
+  grpcService.addService(
+    protoService[AppShortName].service,
+    handlers(grpcMethods)
+  );
+  grpcService.addService(health.service, handlers(health.implementation));
   // ignite() resolves once the port is bound (grpc-js >= 1.10 starts serving
   // on bind; Server#start() is deprecated), and rejects if it cannot be
   await new Promise<void>((resolve, reject) =>
@@ -330,7 +353,11 @@ export const prepare = async ({
       `0.0.0.0:${grpcPort}`,
       grpc.ServerCredentials.createInsecure(),
       (err, port) => {
-        if (!err) return resolve();
+        if (!err) {
+          grpcState.port = port;
+          grpcState.serving = true;
+          return resolve();
+        }
         logger.fatal(
           {
             summary: "gRPC service not bound to port",
@@ -349,6 +376,15 @@ export const prepare = async ({
       }
     )
   );
+
+  // readiness reports gRPC down once the consumer shuts the server down
+  for (const method of ["tryShutdown", "forceShutdown"] as const) {
+    const original = grpcService[method].bind(grpcService);
+    grpcService[method] = ((...args: any[]) => {
+      grpcState.serving = false;
+      return (original as any)(...args);
+    }) as any;
+  }
 
   return { appRouter, serviceRouter, AppModule, AppShortName, grpcService };
 };
