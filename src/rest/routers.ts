@@ -1,7 +1,6 @@
 import Router from "@koa/router";
 
 import * as cnst from "../const";
-import { gqlModule } from "../graphql";
 import { HOSTNAME } from "../health";
 
 import { genResourcesMap, publicationPolicy } from "../utils";
@@ -26,8 +25,8 @@ export const serviceRouters = async ({
   dbResources,
   dbResourceRawRows,
   Resources,
-  toSchemaScalar,
   protoString,
+  typeDefsString,
   hardDelete,
   supportsReturn,
   permissions,
@@ -75,16 +74,6 @@ export const serviceRouters = async ({
     dbResources,
     ResourceReports,
     debugMode: true,
-    supportsReturn,
-    permissions,
-  });
-
-  const { typeDefsString } = await gqlModule({
-    dbResources,
-    Resources,
-    toSchemaScalar,
-    hardDelete,
-    metadata,
     supportsReturn,
     permissions,
   });

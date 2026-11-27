@@ -273,7 +273,8 @@ export const prepare = async ({
     }
   }
 
-  const { AppModule } = await gqlModule({
+  // built once: the schema Apollo executes and the SDL served at /schema
+  const { AppModule, typeDefsString } = await gqlModule({
     dbResources,
     Resources,
     toSchemaScalar,
@@ -315,8 +316,8 @@ export const prepare = async ({
     dbResources,
     dbResourceRawRows,
     Resources,
-    toSchemaScalar,
     protoString,
+    typeDefsString,
     hardDelete,
     supportsReturn,
     permissions,

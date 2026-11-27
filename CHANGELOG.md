@@ -211,6 +211,11 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   rendered once and shared by the response and the log. A REST search with
   a 200-value `in` list went from 0.268 ms to 0.226 ms per request (-16%,
   SQLite).
+- Startup builds the GraphQL schema once (P21). The REST router rebuilt the
+  whole GraphQL module (SDL, resolvers, executable schema) only to serve
+  its SDL at `/schema`. With 300 tables, `ignite()` went from about 738 ms
+  to about 607 ms (-18%, SQLite). `/schema` now serves the very SDL
+  Apollo executes.
 - The `resource_response` log line includes `sql` only when the caller
   requested the SQL. Request it (for example `x-get-sql: 1`) to see it in
   the logs.
