@@ -400,10 +400,16 @@ export class Resource implements ts.IClassResource {
       }
     }
 
-    // GraphQL & gRPC send arrays for multi-value operations (in, range, ...);
-    // normalize them to the REST string form before validation
+    // REST lists are text (`id.in=1,2`; a repeated key arrives as an array
+    // and is joined), split on the separator by the parser. GraphQL & gRPC
+    // send typed arrays, which stay arrays: joining them and splitting again
+    // broke values containing the separator (P9: ["alpha,bravo"] became two
+    // values)
     const { separator } = context;
-    const payload = util.stringValues(separator)(input.payload);
+    const payload =
+      apiType === "REST"
+        ? util.stringValues(separator)(input.payload)
+        : input.payload || {};
 
     if (subqueryContext) {
       for (const key of SUBQUERY_EXCLUDED_CONTEXT_KEYS) {

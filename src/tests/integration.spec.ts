@@ -902,6 +902,21 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P9: an array element containing the separator was split into two
+    // values (`["alpha,bravo"]` matched alpha and bravo)
+    it("treats each array element as one value", async () => {
+      const one = await gql(
+        `{ Search${N}Users(payload: { in: { handle: ["alpha,bravo"] } }) { data { id } } }`
+      );
+      expect(one.json.data[`Search${N}Users`].data).to.deep.equal([]);
+      const two = await gql(
+        `{ Search${N}Users(payload: { in: { handle: ["alpha", "bravo"] } }, context: { orderBy: "id" }) { data { id } } }`
+      );
+      expect(
+        two.json.data[`Search${N}Users`].data.map(({ id }) => Number(id))
+      ).to.deep.equal([1, 2]);
+    });
+
     // P5: Apollo Client adds `__typename` to every selection and many
     // clients use fragments; each was rejected as an unknown column or crashed
     it("supports __typename, fragments, aliases and @skip / @include", async () => {
@@ -1091,6 +1106,20 @@ function integrationSuite(dialect: TDialect) {
       }).catch((e) => e);
       if (returning) expect(result.code).to.equal(grpc.status.NOT_FOUND);
       else expect(result).to.deep.equal({ success: false });
+    });
+
+    it("treats each array element as one value (P9)", async () => {
+      const one = await rpc(`Search${N}Users`, {
+        payload: { in: { handle: ["alpha,bravo"] } },
+        context: { fields: "id" },
+      });
+      // an empty repeated field is omitted on the wire
+      expect(one.data || []).to.deep.equal([]);
+      const two = await rpc(`Search${N}Users`, {
+        payload: { in: { handle: ["alpha", "bravo"] } },
+        context: { fields: "id", orderBy: "id" },
+      });
+      expect(ids(two.data)).to.deep.equal([1, 2]);
     });
 
     it("sends x-served-by as gRPC initial metadata", async () => {

@@ -147,6 +147,7 @@ These follow directly from the two decisions above:
 | **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
 | **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
 | **Updating a row that doesn't exist reports it** (SQLite, MySQL, Oracle). REST answers `404` (was `204`) and GraphQL `{ success: false }` (was `{ success: true }`), matching Postgres and SQL Server and gRPC. | Treat 404 / `success: false` on update as "no such record". |
+| **Middleware sees GraphQL / gRPC list values as arrays.** `in`, `range`, `geo_*` values from GraphQL and gRPC reach `resourceSearchMiddleware` as arrays (`{ "id.in": [1, 2] }`), not as text joined with the separator. Joining and re-splitting turned an element containing the separator into two values. REST is unchanged. | Middleware that reads list values from GraphQL / gRPC: handle arrays. |
 | **Ambiguous or empty query values are rejected (400).** Before, each of these silently did something else:<br>• a filter repeated with a single-value operator (`handle=a&handle=b`) searched for the text `'a,b'`;<br>• a repeated `\|page`, `\|limit`, `\|separator` or `\|distinct` was taken as a list;<br>• an `orderBy` direction other than `asc` / `desc` sorted ascending;<br>• an empty number (`id=`) and an empty list item (`id.in=1,,2`, a GraphQL range missing a bound) searched for `0`.<br>A repeated `\|fields` / `\|orderBy` combines into one list, and `uppercase DESC` now works. | Send one value per single-value filter (or use `.in`), `asc` / `desc`, and no empty values. |
 | **`page` and `limit` are validated.** They must be whole numbers of 1 or more; anything else is a 400 / `BAD_USER_INPUT` / `INVALID_ARGUMENT` whose message explains the rule. 1.x quietly used the defaults for `0` and text. A negative `limit` bypassed `paginationLimit` (SQLite returned every row; other databases failed with a 500), a negative `page` failed with a 500 (and over gRPC ended the process), and a fractional `page` returned half a page. A `limit` above the maximum is still capped. | Send whole numbers of 1 or more, or leave the keys out to get the defaults. |
 | **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
@@ -600,6 +601,15 @@ const { App, logger, grpcService } = await ignite({
   resourceSearchMiddleware
 });
 ```
+
+Middleware runs for searches on REST, GraphQL and gRPC.
+
+**List values differ by interface.** For multi-value operators (`in`, `not_in`, `range`, `not_range`, `geo_bbox`, `geo_radius`):
+
+- **REST** values are text joined by the separator (`{ "id.in": "1,2" }`).
+- **GraphQL and gRPC** values are arrays (`{ "id.in": [1, 2] }`), so an element that contains the separator is still one value.
+
+Middleware that only adds conditions doesn't need to care.
 
 ## <a id="application-configurations_examples-of-middleware-functionality"></a>Examples of Middleware Functionality
 ```sh

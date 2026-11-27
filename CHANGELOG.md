@@ -334,6 +334,14 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
+- GraphQL and gRPC list values (`in`, `not_in`, `range`, `not_range`,
+  `geo_bbox`, `geo_radius`) stay arrays from the request to the query (P9).
+  They were joined with the separator and split again, so an element
+  containing the separator became two values:
+  `in: { handle: ["alpha,bravo"] }` matched `alpha` and `bravo`, and a
+  string range with a comma failed. `resourceSearchMiddleware` therefore
+  receives these values as arrays for GraphQL and gRPC. REST is unchanged:
+  lists are text split on the separator, and repeated keys combine.
 - An update's outcome comes from the rows it affected, on every interface
   (P7). On dialects without RETURNING (SQLite, MySQL, Oracle), updating a
   row that doesn't exist answered REST `204` and GraphQL

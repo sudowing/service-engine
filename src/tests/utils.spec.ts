@@ -628,11 +628,11 @@ describe("utils", () => {
         })
       ).to.deep.equal({
         "a.equal": 1,
-        "b.in": "1,2",
+        "b.in": [1, 2],
         "c.not_range": [1, 5],
         "pt.geo_radius": [1, 2, 3],
         "area.geo_bbox": [1, 2, 3, 4],
-        "area.geo_polygon": ["POLYGON((0 0,1 1,1 0,0 0))"],
+        "area.geo_polygon": "POLYGON((0 0,1 1,1 0,0 0))",
       });
     });
 
@@ -656,17 +656,43 @@ describe("utils", () => {
       ]);
     });
 
-    it("joins in/not_in arrays with the request separator", () => {
+    // P9: arrays stay arrays, so an element containing the separator is
+    // still one value (it was joined and split again)
+    it("keeps in/not_in arrays as arrays, whatever the separator", () => {
       expect(
         utils.gqlParsePayload(
-          { in: { a: [1, 2] }, not_in: { b: ["x", "y"] } },
+          { in: { a: [1, 2] }, not_in: { b: ["x;y", "z"] } },
           ";"
         )
-      ).to.deep.equal({ "a.in": "1;2", "b.not_in": "x;y" });
-      expect(utils.parseGraphQLInput("a", "in", [1, 2])).to.deep.equal([
+      ).to.deep.equal({ "a.in": [1, 2], "b.not_in": ["x;y", "z"] });
+      expect(utils.parseGraphQLInput("a", "in", ["p,q"])).to.deep.equal([
         "a.in",
-        "1,2",
+        ["p,q"],
       ]);
+    });
+
+    it("searchQueryParser splits text lists but not arrays", async () => {
+      const validator = Joi.object({ handle: Joi.string() });
+      const split = await utils.searchQueryParser(
+        validator,
+        { "handle.in": "a,b" },
+        "REST"
+      );
+      expect(split.components[0].value).to.deep.equal(["a", "b"]);
+      const kept = await utils.searchQueryParser(
+        validator,
+        { "handle.in": ["a,b", "c"] } as any,
+        "GRAPHQL"
+      );
+      expect(kept.components[0].value).to.deep.equal(["a,b", "c"]);
+      const empty = await utils.searchQueryParser(
+        validator,
+        { "handle.range": ["a", undefined] } as any,
+        "GRAPHQL"
+      );
+      expect(empty.errors[0].error).to.equal(
+        "'handle': 'range' values can't be empty"
+      );
     });
 
     it("stringValues joins array values with the separator", () => {

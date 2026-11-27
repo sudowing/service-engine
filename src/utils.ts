@@ -428,10 +428,19 @@ export const searchQueryParser = async (
     }
 
     if (schema && supportMultipleValues(operation)) {
-      const items = String(rawValue).split(sep);
+      // typed arrays (GraphQL / gRPC) are already a list; text (REST) is
+      // split on the separator
+      const items: any[] = Array.isArray(rawValue)
+        ? rawValue
+        : String(rawValue).split(sep);
       // an empty item (`1,,2`, or a range missing a bound) used to become
       // 0 for numbers and '' for strings
-      if (items.some((item) => item.trim() === "")) {
+      if (
+        items.some(
+          (item) =>
+            item === undefined || item === null || String(item).trim() === ""
+        )
+      ) {
         errors.push({
           field,
           error: `'${field}': '${operation}' values can't be empty`,
@@ -1477,7 +1486,7 @@ export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
     const [_op, ..._field] = field.split("_");
     const _value =
       _op === "polygon"
-        ? [value]
+        ? value // one WKT string (single-value operation)
         : _op === "radius"
           ? [value.long, value.lat, value.meters]
           : [value.xMin, value.yMin, value.xMax, value.yMax];
@@ -1490,7 +1499,9 @@ export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
       Array.isArray(value) ? value : [value.min, value.max],
     ];
   } else if (["not_in", "in"].includes(op)) {
-    return [`${field}.${op}`, value.join(separator)];
+    // kept as an array: each element is one value, even if it contains the
+    // separator (P9)
+    return [`${field}.${op}`, value];
   }
 
   return [`${field}.${op}`, value];
