@@ -119,6 +119,8 @@ export interface IParamsToSearchQuery extends IParamsQueryCore {
   components: ISearchQueryComponent[];
   subqueryOptions?: ISubqueryOptions;
   geoFields?: IObjectGeoFields;
+  /** primary key columns; the default order where a dialect needs one */
+  keyFields?: string[];
 }
 
 export interface IParamsProcessBase {

@@ -406,6 +406,7 @@ export class Resource implements ts.IClassResource {
       components,
       subqueryOptions,
       geoFields: this.geoFields,
+      keyFields: this.meta.uniqueKeyComponents,
       supportsReturn: true,
     });
 

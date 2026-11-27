@@ -433,6 +433,7 @@ In time -- its possible that version specific DB Engine support will be provided
 - [DB Survey Query, Data Type maps](./src/dialects/mssql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql)
 - Verified with: SQL Server 2022 (`tedious` client)
+- Paging: SQL Server only accepts an offset with an `ORDER BY`. When a page past the first is requested without `orderBy`, the service orders by the primary key, or, when there is no key (or for `distinct` and complex-resource queries, where only selected columns can be used), by the first selected column. Send `orderBy` for an order you control.
 
 ### <a id="application-considerations_redshift"></a>RedShift
 - [DB Survey Query, Data Type maps](./src/dialects/redshift.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)

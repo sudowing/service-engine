@@ -230,6 +230,12 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- SQL Server: a page past the first without `orderBy` failed (OFFSET
+  requires ORDER BY on SQL Server) with a 500 / `INTERNAL_SERVER_ERROR` /
+  `INTERNAL` (P27). Such pages now default to ordering by the primary key,
+  or by the first selected column when there is no usable key: no key, or
+  `distinct` and complex-resource queries, which can only order by selected
+  columns. Page 1, explicit `orderBy` and the other dialects are unchanged.
 - REST `x-count` for a complex resource ignored the `>` subresource filters
   and `]` context, so it counted the unfiltered subresource (P1). It's now
   derived from the records query itself (P19).

@@ -405,6 +405,24 @@ function integrationSuite(dialect: TDialect) {
       expect(Number(headers.get("x-count"))).to.equal(1);
     });
 
+    // P27: SQL Server rejected pages past the first without an orderBy
+    it("pages without an orderBy on every dialect", async () => {
+      for (const path of [
+        `/service/${P}users?|fields=id&|limit=1&|page=2`, // primary key
+        `/service/${P}logs?|fields=msg&|limit=1&|page=2`, // no key
+        `/service/${P}posts?|fields=user_id&|distinct=true&|limit=1&|page=2`,
+        `/service/${P}i001_post_counts:${P}posts?|limit=1&|page=2`, // complex
+      ]) {
+        const { status, json } = await rest("GET", path);
+        expect(status, path).to.equal(200);
+        expect(json, path).to.have.length(1);
+      }
+      const graphql = await gql(
+        `{ Search${N}Logs(context: { limit: 1, page: 2 }) { data { msg } } }`
+      );
+      expect(graphql.json.data[`Search${N}Logs`].data).to.have.length(1);
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);

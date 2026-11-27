@@ -78,6 +78,31 @@ export const radiusSearch = (
   }
 };
 
+/**
+ * @description The ORDER BY used when a page past the first is requested
+ * without one, on dialects that require it (SQL Server: OFFSET / FETCH needs
+ * ORDER BY). Prefers the primary key, which is stable. A DISTINCT or
+ * complex-resource query can only order by selected columns, so there the
+ * key is used only if it was selected; otherwise the first selected column.
+ * @param {*} params
+ * @returns {{ column: string }[]}
+ */
+export const defaultPageOrder = ({
+  fields = [],
+  keyFields = [],
+  selectedOnly,
+}: {
+  fields?: string[];
+  keyFields?: string[];
+  selectedOnly: boolean;
+}): { column: string }[] => {
+  const usableKey =
+    keyFields.length &&
+    (!selectedOnly || keyFields.every((key) => fields.includes(key)));
+  const columns = usableKey ? keyFields : fields.slice(0, 1);
+  return columns.map((column) => ({ column }));
+};
+
 export const toSearchQuery = ({
   db,
   st,
@@ -87,8 +112,10 @@ export const toSearchQuery = ({
   schemaResource,
   subqueryOptions: { subquery, aggregationFn },
   geoFields,
+  keyFields,
 }: ts.IParamsToSearchQuery) => {
   const prefix = subquery ? "top_" : "";
+  const offset = ((context.page || 1) - 1) * (context.limit || 100);
 
   // oracle does not accept the `as` alias_name
   const alais_declaration =
@@ -169,12 +196,24 @@ export const toSearchQuery = ({
 
         return sql;
       })
-      .orderBy(context.orderBy || [])
+      .orderBy(
+        // SQL Server rejects OFFSET without ORDER BY: pages past the first
+        // get a default order (page 1 compiles to TOP and needs none)
+        !context.orderBy?.length &&
+          offset > 0 &&
+          db.client.config.client === "mssql"
+          ? defaultPageOrder({
+              fields: context.fields,
+              keyFields,
+              selectedOnly: !!(context.distinct || aggregationFn),
+            })
+          : context.orderBy || []
+      )
       .modify((sql) => {
         // subqueries intentionally carry no limit; avoid knex's invalid-limit warning
         if (context.limit !== undefined) sql.limit(context.limit);
       })
-      .offset(((context.page || 1) - 1) * (context.limit || 100))
+      .offset(offset)
   );
 };
 

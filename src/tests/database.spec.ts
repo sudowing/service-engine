@@ -207,6 +207,82 @@ describe("database", () => {
     });
   });
 
+  // P27: SQL Server rejects OFFSET without ORDER BY
+  describe("default page order (SQL Server)", () => {
+    const search = (client: string, overrides: any = {}, extra: any = {}) => {
+      const { base } = setup(client);
+      return database
+        .toSearchQuery({
+          ...base,
+          components: [],
+          context: context({
+            orderBy: undefined,
+            limit: 2,
+            page: 2,
+            ...overrides,
+          }),
+          subqueryOptions: {},
+          keyFields: ["id"],
+          ...extra,
+        } as any)
+        .toString();
+    };
+
+    it("orders pages past the first by the primary key", () => {
+      expect(search("mssql")).to.equal(
+        "select [name], [n] from [public].[places] order by [id] asc offset 2 rows fetch next 2 rows only"
+      );
+    });
+
+    it("falls back to the first selected column without a key", () => {
+      expect(search("mssql", {}, { keyFields: [] })).to.contain(
+        "order by [name] asc offset 2 rows"
+      );
+    });
+
+    it("orders DISTINCT queries by selected columns only", () => {
+      expect(search("mssql", { distinct: true })).to.contain(
+        "order by [name] asc offset 2 rows"
+      );
+      expect(
+        search("mssql", { distinct: true, fields: ["id", "name"] })
+      ).to.contain("order by [id] asc offset 2 rows");
+    });
+
+    it("changes nothing else", () => {
+      // page 1 compiles to TOP, which needs no order
+      expect(search("mssql", { page: 1 })).to.equal(
+        "select top (2) [name], [n] from [public].[places]"
+      );
+      // an explicit order wins
+      expect(
+        search("mssql", { orderBy: [{ column: "n", order: "desc" }] })
+      ).to.contain("order by [n] desc offset 2 rows");
+      // other dialects accept OFFSET without ORDER BY
+      expect(search("pg")).to.equal(
+        `select "name", "n" from "public"."places" limit 2 offset 2`
+      );
+    });
+
+    it("defaultPageOrder picks the key, else the first selected column", () => {
+      const order = database.defaultPageOrder;
+      expect(
+        order({ fields: ["a"], keyFields: ["k"], selectedOnly: false })
+      ).to.deep.equal([{ column: "k" }]);
+      expect(
+        order({ fields: ["a"], keyFields: ["k"], selectedOnly: true })
+      ).to.deep.equal([{ column: "a" }]);
+      expect(
+        order({
+          fields: ["k", "j", "a"],
+          keyFields: ["k", "j"],
+          selectedOnly: true,
+        })
+      ).to.deep.equal([{ column: "k" }, { column: "j" }]);
+      expect(order({ selectedOnly: false })).to.deep.equal([]);
+    });
+  });
+
   describe("create / read / update / delete", () => {
     it("returns fields on insert/update only when the dialect supports it", () => {
       const { base } = setup("pg");
