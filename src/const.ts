@@ -257,6 +257,8 @@ export const BAD_CONFIG_COMPLEX_RESOURCE =
   "one of the resources provided for a complexResource does not exist. Make sure both are reflected in the DB as tables, views or materialized views. They must exist at boot so this system can auto generate the appropriate JOI validators -- which drive all of the REST & GraphQL interfaces (and auto documentation)";
 
 export const BAD_GRPC_BIND = "gRPC Service not bound to ports";
+export const INVALID_GRAPHQL_SCHEMA =
+  "the GraphQL schema generated from the database could not be parsed. The generated SDL and the parse error are in the fatal log entry.";
 
 export const REFUSED_UNKEYED_WRITE =
   "refusing to build an update/delete without key conditions: it would apply to every row";

@@ -6,6 +6,7 @@ import {
   STARTUP_FAILED,
   BAD_CONFIG_COMPLEX_RESOURCE,
   BAD_GRPC_BIND,
+  INVALID_GRAPHQL_SCHEMA,
   UNSUPPORTED_CHARACTER_IN_DB,
 } from "./const";
 import { aggregationFnBuilder } from "./database";
@@ -278,6 +279,20 @@ export const prepare = async ({
     metadata,
     supportsReturn,
     permissions,
+  }).catch((err) => {
+    if (err?.code !== "INVALID_GRAPHQL_SCHEMA") throw err;
+    logger.fatal(
+      {
+        summary: "invalid GraphQL schema",
+        detail: INVALID_GRAPHQL_SCHEMA,
+        error: err.message,
+        sdl: err.sdl,
+      },
+      STARTUP_FAILED
+    );
+    throw new StartupError("INVALID_GRAPHQL_SCHEMA", INVALID_GRAPHQL_SCHEMA, {
+      error: err.message,
+    });
   });
 
   const AppShortName = pascalCase(metadata.appShortName);

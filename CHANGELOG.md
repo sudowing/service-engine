@@ -239,6 +239,13 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- A GraphQL schema that fails to parse rejects `ignite()` with a
+  `StartupError` (code `INVALID_GRAPHQL_SCHEMA`) and logs the parse error
+  and the generated SDL at `fatal` (P26). It used to write
+  `schema.error.typeDefsString.txt` and `schema.error.json` into the working
+  directory; on a read-only filesystem that write failed, and its EROFS /
+  EACCES error replaced the parse error. One known trigger: a column whose
+  name starts with a digit.
 - `ignite()` no longer writes `service.proto` into the package's own
   directory at startup (P14). It wrote the generated proto next to
   `setup.js` (inside `node_modules/service-engine/lib` when installed) and

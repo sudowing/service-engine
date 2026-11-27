@@ -1,7 +1,5 @@
 import gql from "graphql-tag";
 
-import * as fs from "fs";
-
 import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
@@ -407,13 +405,15 @@ export const gqlSchema = async ({
     ? [typeDefsString, NEW_LINE, mutationSchema].join(NEW_LINE)
     : typeDefsString;
 
+  // a parse failure carries the SDL for the caller to log (setup turns it
+  // into a StartupError). It used to write two debug files into the working
+  // directory, which on a read-only filesystem failed and replaced the parse
+  // error with EROFS / EACCES (P26)
   let typeDefs;
   try {
     typeDefs = gql(sdl);
   } catch (err) {
-    fs.writeFileSync("schema.error.typeDefsString.txt", sdl);
-    fs.writeFileSync("schema.error.json", JSON.stringify({ err }));
-    throw err;
+    throw Object.assign(err, { code: "INVALID_GRAPHQL_SCHEMA", sdl });
   }
 
   return {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -156,6 +156,20 @@ describe("setup", () => {
       const { grpcService } = await startup();
       grpcService.forceShutdown();
     });
+  });
+
+  // P26: a GraphQL parse failure wrote schema.error.* files into the
+  // working directory (and on a read-only filesystem that write replaced
+  // the real error)
+  it("rejects an unparseable GraphQL schema with a StartupError, writing nothing", async () => {
+    // passes the name check, but a GraphQL name can't start with a digit
+    await db.raw('create table digits ("1col" text, id integer primary key)');
+    const error = await startupError();
+    expect(error.code).to.equal("INVALID_GRAPHQL_SCHEMA");
+    expect(error.message).to.equal(cnst.INVALID_GRAPHQL_SCHEMA);
+    expect(error.detail.error).to.match(/Syntax Error/);
+    expect(existsSync("schema.error.typeDefsString.txt")).to.equal(false);
+    expect(existsSync("schema.error.json")).to.equal(false);
   });
 
   it("rejects when the gRPC port cannot be bound", async () => {

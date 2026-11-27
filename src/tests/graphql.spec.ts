@@ -91,6 +91,42 @@ describe("graphql", () => {
       expect(Object.keys(Mutation)).to.deep.equal([]);
       await db.destroy();
     });
+
+    // P26: a parse failure carries its SDL instead of writing debug files
+    it("rejects SDL it can't parse with the code and the SDL", async () => {
+      const db = knex({ client: "sqlite3", useNullAsDefault: true });
+      const resource = new Resource({
+        db,
+        st: knexPostgis(db),
+        logger: { debug() {}, info() {}, error() {} } as any,
+        name: "_items",
+        validator: Joi.object({ "1col": Joi.string() }),
+        schemaResource: { resource_schema: "", resource_name: "items" },
+        supportsReturn: false,
+        pageLimit: 10,
+      });
+      const error: any = await gql
+        .gqlModule({
+          dbResources: {
+            _items: {
+              "1col": { resource_type: "table", notnull: 0, type: "text" },
+            },
+          },
+          Resources: [["_items", resource]],
+          toSchemaScalar,
+          hardDelete: true,
+          metadata: {},
+          supportsReturn: false,
+          permissions: {
+            systemPermissions: cnst.PERMIT_READ,
+            resourcePermissions: {},
+          },
+        })
+        .catch((e) => e);
+      expect(error.code).to.equal("INVALID_GRAPHQL_SCHEMA");
+      expect(error.sdl).to.contain("1col");
+      await db.destroy();
+    });
   });
 
   describe("graphqlMiddleware", () => {
