@@ -8,6 +8,11 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 
 #  <a id="table-of-contents"></a>Table of Contents
 
+* [Design Philosophy](#design-philosophy)
+    * [Who it's for](#design-philosophy_who-its-for)
+    * [The database is the contract](#design-philosophy_database-is-the-contract)
+    * [Authentication & authorization live in your gateway](#design-philosophy_auth-in-the-gateway)
+    * [Deployment requirements](#design-philosophy_deployment-requirements)
 * [Upgrading to 2.0](#upgrading-to-2-0)
 * [Overview](#overview)
     * [REST **and** GraphQL **and** gRPC](#overview_rest-graphql-grpc)
@@ -77,6 +82,53 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 * [Versioning](#versioning)
 * [License](#license)
 
+
+# <a id="design-philosophy"></a>Design Philosophy
+
+Every service that sits on a database needs the same core: typed, validated, documented access to its tables and views, with filtering, paging, counts and aggregates. Service-Engine provides that core off the shelf, on three protocols at once. It deliberately leaves out the concerns that are specific to each organization, so that the core can be generic, dependable and available on day one.
+
+## <a id="design-philosophy_who-its-for"></a>Who it's for
+
+- **MVPs.** Design the schema, run the migrations, and you have a REST, GraphQL and gRPC backend with OpenAPI, a GraphQL schema and a `.proto`. The team spends its time on the product, not on CRUD endpoints.
+- **Existing and acquired databases.** Point it at a PostgreSQL, MySQL, SQL Server, Oracle, SQLite or Redshift database and get a modern API over it, without rewriting the system that owns the data:
+  - [permissions](#application-configurations_permissions) decide what is published;
+  - [redacted fields](#application-configurations_redacted_fields) stay out of responses;
+  - [complex resources](#application-configurations_complex-resources-subqueries) serve the aggregate views people need first.
+- **Internal platforms** that want one consistent query language across REST, GraphQL and gRPC for many data sources.
+
+## <a id="design-philosophy_database-is-the-contract"></a>The database is the contract
+
+The API is derived from the database's own catalog every time the service starts. Tables, views, columns, types, keys and nullability become the resources, fields and validation rules, with no second schema to keep in sync.
+
+That is the point: **the database is the single source of truth.** It also means a schema change is an API change. Renaming or dropping a column changes the API on the next start. Treat migrations with the review you would give an API change, and keep them under change management (see [Change Management | DB Migrations](#application-recommendations_change-management-db-migrations)).
+
+## <a id="design-philosophy_auth-in-the-gateway"></a>Authentication & authorization live in your gateway
+
+Service-Engine has no authentication or user-level authorization, by design.
+
+Auth must be handled, but it is the part of a system that varies most between organizations: identity providers, tokens, roles, tenants, policies. Built into every service, it tends to consume most of a project's time and most of its design discussions. Isolated in a gateway, it is solved once and shared by every service behind it. It can also arrive when the product needs it, which is not always before the MVP.
+
+So the responsibilities split cleanly:
+
+| Layer | Owns |
+|---|---|
+| **Gateway** (or service mesh / proxy) | who the caller is, whether they may call this route or method, rate limits, TLS |
+| **Service-Engine** | what is published (permissions per resource and operation), validation, query building, documentation, observability |
+
+`permissions` decide **what exists** in the API, not **who may call it**. If you need per-caller data rules (for example a tenant filter), have the gateway pass the caller's identity in a header and add the condition in a [middleware](#application-configurations_middleware). Middleware applies to searches; restrict writes for such callers at the gateway.
+
+## <a id="design-philosophy_deployment-requirements"></a>Deployment requirements
+
+These follow directly from the two decisions above:
+
+1. **Only the gateway may reach the service.** With no auth in the engine, any other path is fully open. Restrict, with a Kubernetes NetworkPolicy, a security group or a private interface:
+   - the HTTP port, including the `/debug/` category, which returns SQL;
+   - the documentation endpoints: `/openapi`, `/schema`, `/proto`, `/resources`, `/db_resources`;
+   - **the gRPC port** (50051 by default), which is easy to forget because it isn't on the HTTP port.
+2. **Your gateway must proxy gRPC** (HTTP/2) if you use the gRPC interface. Envoy, Kong, NGINX and most cloud load balancers can.
+3. **Probe the service directly**, not through the gateway: [`/healthz` for liveness and `/readyz` for readiness](#application-recommendations_health-probes).
+4. **Consider `servedByHeader: false`** if responses leave your network: the [`x-served-by`](#rest-endpoints_served_by) header names the instance.
+5. **Review migrations as API changes** (see above).
 
 # <a id="upgrading-to-2-0"></a>Upgrading to 2.0
 
