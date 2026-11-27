@@ -230,6 +230,16 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- GraphQL: `__typename` and fragments in a selection (P5). Apollo Client
+  adds `__typename` to every selection, and the resolver treated every
+  name under `data` as a column, so its queries failed with
+  `'fields' in context does not support submitted fields: __typename`.
+  Named fragments were rejected as a column named after the fragment, and
+  inline fragments crashed the resolver (`INTERNAL_SERVER_ERROR`). Selected
+  columns are now collected the way GraphQL executes them: fragments
+  expanded, `@skip` / `@include` honoured, meta fields ignored, aliases
+  resolved. A `data` selection with no columns (only `__typename`) gets the
+  resource's default fields.
 - One gRPC call could end the whole process, taking REST and GraphQL down
   with it (P3). grpc-js ignores the promise a handler returns, so any error
   thrown before a method's own error handling became an unhandled

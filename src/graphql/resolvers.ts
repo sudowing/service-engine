@@ -48,7 +48,14 @@ export const makeServiceResolver =
     if (!supportsReturn && ["create", "update"].includes(operation)) {
       fields = [];
     }
-    context.fields = fields;
+    // no columns selected (e.g. only `__typename`): leave `fields` out so
+    // the resource's default fields apply, never `select *`
+    if (
+      fields.length ||
+      (!supportsReturn && ["create", "update"].includes(operation))
+    ) {
+      context.fields = fields;
+    }
 
     if (context.orderBy) {
       context.orderBy = contextTransformer("orderBy", context.orderBy);

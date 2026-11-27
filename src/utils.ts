@@ -3,6 +3,12 @@ import { Buffer } from "node:buffer";
 import * as fs from "fs";
 import * as path from "path";
 
+import {
+  GraphQLIncludeDirective,
+  GraphQLSkipDirective,
+  Kind,
+  getDirectiveValues,
+} from "graphql";
 import * as Joi from "joi";
 import { pascalCase, snakeCase } from "change-case";
 import { cloneDeep } from "lodash";
@@ -508,6 +514,8 @@ export const queryContextParser = (
   }
 
   Object.entries(query).forEach(([key, rawValue]) => {
+    // a key sent without a value (`undefined` / `null`) is the same as absent
+    if (rawValue === undefined || rawValue === null) return;
     if (context.hasOwnProperty(key)) {
       let value: any = rawValue;
       if (apiType === "REST") {
@@ -943,42 +951,55 @@ export const wktToGeoJSON = (wktString) =>
     : null;
 
 /**
- * @description GraphQL calls naturally feature `fields`, however we must distinguish between meta keys and nested db fields. This supports that utility.
+ * @description Collects the field names a GraphQL selection set asks for, the
+ * way GraphQL execution does: named fragments (`...F`) and inline fragments
+ * (`... on T`) are expanded, `@skip` / `@include` are honoured, and meta
+ * fields (`__typename`) are left out. Aliases resolve to the field's name.
+ * @param {*} selectionSet
+ * @param {*} info the resolver's info (fragments, variable values)
+ * @param {(field: any) => void} visit called with each collected field node
+ */
+const collectSelections = (selectionSet, info, visit: (field: any) => void) => {
+  for (const selection of selectionSet?.selections || []) {
+    const included =
+      !getDirectiveValues(GraphQLSkipDirective, selection, info.variableValues)
+        ?.if &&
+      getDirectiveValues(
+        GraphQLIncludeDirective,
+        selection,
+        info.variableValues
+      )?.if !== false;
+    if (!included) continue;
+    if (selection.kind === Kind.FIELD) {
+      if (!selection.name.value.startsWith("__")) visit(selection);
+    } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+      collectSelections(selection.selectionSet, info, visit);
+    } else if (selection.kind === Kind.FRAGMENT_SPREAD) {
+      const fragment = info.fragments?.[selection.name.value];
+      if (fragment) collectSelections(fragment.selectionSet, info, visit);
+    }
+  }
+};
+
+/**
+ * @description GraphQL calls naturally feature `fields`, however we must distinguish between meta keys and nested db fields. `props` are the response fields selected (data, sql, count, debug); `fields` are the columns selected inside `data`. Fragments are expanded and `__typename` is not a column (P5: Apollo Client adds it to every selection).
  * @param {*} information
- * @returns
+ * @returns {{ props: string[], fields: string[] }}
  */
 export const extractSelectedFields = (information: any) => {
-  let props = []; // top level fields from GraphQL Type
-  let fields = []; // fields within `data` GraphQL Type
-
-  const _filter = (name?: string) => (item) =>
-    !name
-      ? item.kind && item.name
-      : item.kind && item.name && item.name.value === name;
-
-  const requestedFields = (item) => item.name.value;
-  const _reduce = (accum, item) =>
-    item.selectionSet &&
-    item.selectionSet.selections &&
-    item.selectionSet.selections.length
-      ? [...accum, ...item.selectionSet.selections.map(requestedFields)]
-      : accum;
-
-  information.fieldNodes.forEach((fieldNode) => {
-    if (fieldNode.selectionSet && fieldNode.selectionSet.selections) {
-      const _props = fieldNode.selectionSet.selections
-        .filter(_filter())
-        .map(requestedFields);
-
-      const _fields = fieldNode.selectionSet.selections
-        .filter(_filter("data"))
-        .reduce(_reduce, []);
-      fields = [...fields, ..._fields];
-      props = [...props, ..._props];
-    }
-  });
-
-  return { props, fields };
+  const props = new Set<string>();
+  const fields = new Set<string>();
+  for (const fieldNode of information.fieldNodes || []) {
+    collectSelections(fieldNode.selectionSet, information, (prop) => {
+      props.add(prop.name.value);
+      if (prop.name.value === "data") {
+        collectSelections(prop.selectionSet, information, (column) =>
+          fields.add(column.name.value)
+        );
+      }
+    });
+  }
+  return { props: [...props], fields: [...fields] };
 };
 
 /**

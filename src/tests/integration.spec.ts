@@ -762,6 +762,53 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P5: Apollo Client adds `__typename` to every selection and many
+    // clients use fragments; each was rejected as an unknown column or crashed
+    it("supports __typename, fragments, aliases and @skip / @include", async () => {
+      const search = `Search${N}Users(payload: { in: { id: [1, 2] } }, context: { orderBy: "id" })`;
+      const typed = await gql(
+        `{ ${search} { __typename data { __typename id } } }`
+      );
+      expect(typed.json.errors).to.equal(undefined);
+      expect(
+        typed.json.data[`Search${N}Users`].data.map(({ id }) => Number(id))
+      ).to.deep.equal([1, 2]);
+
+      const named = await gql(
+        `fragment Cols on ${N}Users { id handle }
+         fragment Response on resSearch${N}Users { data { ...Cols } }
+         { ${search} { ...Response } }`
+      );
+      expect(named.json.errors, JSON.stringify(named.json.errors)).to.equal(
+        undefined
+      );
+      expect(named.json.data[`Search${N}Users`].data[0]).to.deep.include({
+        handle: "alpha",
+      });
+
+      const inline = await gql(
+        `{ ${search} { ... on resSearch${N}Users { data { ... on ${N}Users { id } } } } }`
+      );
+      expect(inline.json.errors).to.equal(undefined);
+      expect(inline.json.data[`Search${N}Users`].data).to.have.length(2);
+
+      const aliased = await gql(
+        `{ ${search} { rows: data { key: id name: handle } } }`
+      );
+      expect(aliased.json.data[`Search${N}Users`].rows[1]).to.deep.include({
+        name: "bravo",
+      });
+
+      const directives = await gql(
+        `query ($skip: Boolean!) { ${search} { data { id handle @skip(if: $skip) email @include(if: false) } } }`,
+        { skip: true }
+      );
+      expect(directives.json.errors).to.equal(undefined);
+      expect(directives.json.data[`Search${N}Users`].data[0]).to.have.keys([
+        "id",
+      ]);
+    });
+
     it("accepts GET queries, OPTIONS and the apollo health check", async () => {
       const query = encodeURIComponent(
         "{ service_healthz { serviceVersion } }"
