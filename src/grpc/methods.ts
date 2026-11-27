@@ -216,6 +216,11 @@ export const grpcMethodGenerator =
             }
             final = transformJson(response.data);
           } else if (operation === "update") {
+            // no row matched: NOT_FOUND, like read (P13: the null record
+            // crashed the JSON transform and answered INTERNAL)
+            if (!response.data) {
+              throw new Error(UNIQUE_RECORD_NOT_FOUND_WITH_KEYS);
+            }
             final = transformJson(response.data);
           } else if (operation === "create") {
             // need to check create one-and-many

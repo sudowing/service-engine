@@ -239,6 +239,9 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- gRPC: updating a row that doesn't exist answers `NOT_FOUND` on dialects
+  that return records (Postgres, SQL Server), like a read (P13). The null
+  record crashed the response transform and answered `INTERNAL`.
 - Fields a validator marks as create-disabled or update-disabled
   (`SYMBOL_CREATE_DISABLED` / `SYMBOL_UPDATE_DISABLED`) are now rejected
   for that operation (P25). They were removed only from Joi's internal key

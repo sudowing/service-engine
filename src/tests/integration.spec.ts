@@ -1048,6 +1048,17 @@ function integrationSuite(dialect: TDialect) {
       );
     });
 
+    // P7 / P13: a missing row is NOT_FOUND where the response is a record
+    // (it answered INTERNAL), success: false where it is { success }
+    it("reports an update of a missing row as not found", async () => {
+      const result: any = await rpc(`Update${N}Users`, {
+        keys: { id: 999 },
+        payload: { handle: "nobody" },
+      }).catch((e) => e);
+      if (returning) expect(result.code).to.equal(grpc.status.NOT_FOUND);
+      else expect(result).to.deep.equal({ success: false });
+    });
+
     it("sends x-served-by as gRPC initial metadata", async () => {
       const served = await new Promise((resolve, reject) => {
         const call = client[`Read${N}Users`]({ id: 1 }, (err) =>
