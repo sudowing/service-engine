@@ -239,6 +239,12 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- Fields a validator marks as create-disabled or update-disabled
+  (`SYMBOL_CREATE_DISABLED` / `SYMBOL_UPDATE_DISABLED`) are now rejected
+  for that operation (P25). They were removed only from Joi's internal key
+  index, not from the list Joi validates against, so they were still
+  accepted. The built-in dialects don't set these flags; delete keeps
+  accepting and ignoring fields other than the key.
 - `metadata.servers` is optional (P22). Without it, `ignite()` crashed
   with `TypeError: Cannot read properties of undefined (reading 'map')`
   while generating OpenAPI. Absent, OpenAPI keeps its default server entry;

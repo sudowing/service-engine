@@ -140,6 +140,56 @@ describe("utils", () => {
     });
   });
 
+  // P25: fields removed for an operation were still accepted, because only
+  // Joi's `_ids._byKey` index was pruned (validation reads `$_terms.keys`)
+  describe("modifyValidator removes fields for real", () => {
+    const validator = Joi.object({
+      id: Joi.number().invalid(cnst.SYMBOL_UNIQUE_KEY_COMPONENT),
+      created_at: Joi.string().invalid(cnst.SYMBOL_CREATE_DISABLED),
+      owner: Joi.string().invalid(cnst.SYMBOL_UPDATE_DISABLED),
+      name: Joi.string(),
+    });
+    const unknownField = (schema, payload) =>
+      schema.validate(payload).error?.details[0];
+
+    it("rejects a create-disabled field on create", () => {
+      const create = utils.modifyValidator(validator, cnst.CREATE);
+      expect(unknownField(create, { created_at: "x" })).to.include({
+        type: "object.unknown",
+        message: '"created_at" is not allowed',
+      });
+      expect(create.validate({ id: 1, name: "n" }).error).to.equal(undefined);
+    });
+
+    it("rejects an update-disabled field on update, and requires the key", () => {
+      const update = utils.modifyValidator(validator, cnst.UPDATE);
+      expect(unknownField(update, { id: 1, owner: "x" })).to.include({
+        type: "object.unknown",
+      });
+      expect(unknownField(update, { name: "n" })).to.include({
+        type: "any.required",
+      });
+    });
+
+    it("keeps delete to the key, still accepting (and ignoring) other fields", () => {
+      const remove = utils.modifyValidator(validator, cnst.DELETE);
+      expect([
+        ...remove[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].keys(),
+      ]).to.deep.equal(["id"]);
+      expect(remove.validate({ id: 1, name: "extra" }).error).to.equal(
+        undefined
+      );
+      expect(unknownField(remove, { name: "extra" })).to.include({
+        type: "any.required",
+      });
+    });
+
+    it("leaves the original validator untouched", () => {
+      utils.modifyValidator(validator, cnst.CREATE);
+      expect(validator.validate({ created_at: "x" }).error).to.equal(undefined);
+    });
+  });
+
   describe("some validatorInspector", () => {
     const fn = utils.validatorInspector;
 

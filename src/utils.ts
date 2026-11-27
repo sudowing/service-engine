@@ -113,67 +113,46 @@ export const modifyValidator = (
   validator: Joi.Schema,
   operation: string = "original"
 ): Joi.Schema => {
-  const newValidator = cloneDeep(validator);
+  const newValidator: any = cloneDeep(validator);
+  const byKey = newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY];
+  const has = (schema, symbol) => !!schema._invalids?.has(symbol);
+  const require = (schema) => {
+    schema._flags = schema._flags
+      ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
+      : cnst.REQUIRED_FLAG;
+  };
 
-  newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].forEach(
-    ({ schema, id }) => {
-      if (operation === cnst.CREATE) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_CREATE_DISABLED)
-        ) {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_CREATE_REQUIRED)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-      } else if (operation === cnst.UPDATE) {
-        // required all pk fields for update
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-
-        // blacklist immutable fields (future feature to set via config)
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UPDATE_DISABLED)
-        ) {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-      } else if (operation === cnst.READ) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-      } else if (operation === cnst.DELETE) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        } else {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-      }
+  const removed: string[] = [];
+  byKey.forEach(({ schema, id }) => {
+    if (operation === cnst.CREATE) {
+      if (has(schema, cnst.SYMBOL_CREATE_DISABLED)) removed.push(id);
+      if (has(schema, cnst.SYMBOL_CREATE_REQUIRED)) require(schema);
+    } else if (operation === cnst.UPDATE) {
+      // required all pk fields for update
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+      // blacklist immutable fields (future feature to set via config)
+      if (has(schema, cnst.SYMBOL_UPDATE_DISABLED)) removed.push(id);
+    } else if (operation === cnst.READ) {
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+    } else if (operation === cnst.DELETE) {
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+      else removed.push(id);
     }
-  );
-  return newValidator;
+  });
+
+  // Joi keeps an object's keys in two places and validates from
+  // `$_terms.keys`: deleting only from `_ids._byKey` (as 1.x did) left the
+  // "removed" field accepted (P25). Both are pruned.
+  if (removed.length) {
+    newValidator.$_terms.keys = newValidator.$_terms.keys.filter(
+      ({ key }) => !removed.includes(key)
+    );
+    removed.forEach((id) => byKey.delete(id));
+  }
+
+  // delete uses only the key; other fields have always been accepted and
+  // ignored (REST DELETE may carry a body), so they stay accepted
+  return operation === cnst.DELETE ? newValidator.unknown(true) : newValidator;
 };
 
 export const validate = {
