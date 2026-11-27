@@ -545,15 +545,20 @@ function integrationSuite(dialect: TDialect) {
         1, 2,
       ]);
       expect(ordered.json[0]).to.not.have.property("n");
-      // SQLite types a view's aggregate column as text (P29), so a numeric
-      // comparison only holds on the other dialects
-      if (dialect !== "sqlite3") {
-        const filtered = await rest("GET", `${complex}&n.gte=2`);
-        expect(filtered.status).to.equal(200);
-        expect(
-          filtered.json.map(({ user_id }) => Number(user_id))
-        ).to.deep.equal([1]);
-      }
+      // P29: on SQLite the view's aggregate column has no declared type and
+      // compared as text (`n >= '2'`: never true); it now compares as a number
+      const filtered = await rest("GET", `${complex}&n.gte=2`);
+      expect(filtered.status).to.equal(200);
+      expect(filtered.json.map(({ user_id }) => Number(user_id))).to.deep.equal(
+        [1]
+      );
+      const view = await rest(
+        "GET",
+        `/service/${P}i001_post_counts?n.gte=2&|fields=user_id`
+      );
+      expect(view.json.map(({ user_id }) => Number(user_id))).to.deep.equal([
+        1,
+      ]);
     });
 
     // P7: an update's outcome comes from the affected rows on every

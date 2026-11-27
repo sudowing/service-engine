@@ -239,6 +239,13 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- SQLite: numeric filters on a view's expression columns (`count(id) as n`)
+  match (P29). SQLite reports no declared type for those columns, so they
+  validated as text and `n.gte=2` compared `n >= '2'`, which SQLite never
+  treats as true for an integer. In views, canonical numbers (`2`, `-1`,
+  `2.5`) are now compared as numbers; other values (`007`, `abc`) stay
+  text, and the published type stays `string`. Untyped table columns are
+  unchanged, so no write changes type.
 - gRPC: updating a row that doesn't exist answers `NOT_FOUND` on dialects
   that return records (Postgres, SQL Server), like a read (P13). The null
   record crashed the response transform and answered `INTERNAL`.

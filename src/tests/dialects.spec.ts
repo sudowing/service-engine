@@ -64,6 +64,25 @@ describe("dialects", () => {
     });
   }
 
+  // P29: SQLite gives a view's expression columns (count(id) as n) no
+  // declared type; validated as text, numeric filters never matched
+  describe("sqlite3 untyped view columns", () => {
+    it("compare canonical numbers as numbers, in views only", () => {
+      const view = sqlite3.joiBase("", "view");
+      expect(view.type).to.equal("string"); // published type unchanged
+      expect(view.validate("2").value).to.equal(2);
+      expect(view.validate("-1").value).to.equal(-1);
+      expect(view.validate("2.5").value).to.equal(2.5);
+      for (const text of ["007", "abc", "1e3", " 2", ""]) {
+        expect(view.validate(text).value, JSON.stringify(text)).to.equal(text);
+      }
+      // tables are writable: their untyped values stay strings ("2" is never
+      // stored as 2)
+      expect(sqlite3.joiBase("", "table").validate("2").value).to.equal("2");
+      expect(sqlite3.joiBase("").validate("2").value).to.equal("2");
+    });
+  });
+
   describe("getDatabaseResources", () => {
     const db = (client: string, tableName?: string) =>
       ({ client: { config: { client, migrations: { tableName } } } }) as any;

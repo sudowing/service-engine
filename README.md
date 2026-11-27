@@ -484,6 +484,7 @@ In time -- its possible that version specific DB Engine support will be provided
 - [DB Survey Query, Data Type maps](./src/dialects/sqlite3.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://www.sqlite.org/datatype3.html)
 - Verified with: SQLite 3.44 (`sqlite3` 5.1.7)
+- Views: SQLite reports no type for a view's expression columns (`count(id) as n`). Filter values for those columns are compared as numbers when they are plain numbers (`2`, `-1`, `2.5`) and as text otherwise (`007`, `abc`), so `n.gte=2` works. Untyped columns in tables stay text.
 
 ### <a id="application-considerations_mssql"></a>MSSQL [SQL-Server]
 - [DB Survey Query, Data Type maps](./src/dialects/mssql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)

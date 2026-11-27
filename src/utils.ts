@@ -830,7 +830,7 @@ export const genDatabaseResourceValidators = async ({
       const resourceName = `${resource_schema}_${resource_name}`;
       if (!catalog[resourceName]) catalog[resourceName] = {};
       catalog[resourceName][resource_column_name] = joiKeyComponent(
-        joiBase(type),
+        joiBase(type, resource_type),
         primarykey
       );
       return catalog;
