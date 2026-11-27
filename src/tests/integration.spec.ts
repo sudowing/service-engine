@@ -556,6 +556,35 @@ function integrationSuite(dialect: TDialect) {
       }
     });
 
+    // P7: an update's outcome comes from the affected rows on every
+    // interface (non-returning dialects answered 204 / success: true for a
+    // row that doesn't exist)
+    it("reports an update of a missing row as not found", async () => {
+      const missing = await rest("PUT", `/service/${P}users/record?id=999`, {
+        body: { handle: "nobody" },
+      });
+      expect(missing.status).to.equal(404);
+      const existing = await rest("PUT", `/service/${P}users/record?id=3`, {
+        body: { handle: "charlie" }, // same value: still a match
+      });
+      expect(existing.status).to.equal(returning ? 200 : 204);
+
+      const selection = returning ? "data { id }" : "data { success }";
+      const update = (id: number) =>
+        gql(
+          `mutation { Update${N}Users(keys: { id: ${id} }, payload: { handle: "charlie" }) { ${selection} } }`
+        );
+      const gqlMissing = (await update(999)).json.data[`Update${N}Users`].data;
+      const gqlExisting = (await update(3)).json.data[`Update${N}Users`].data;
+      if (returning) {
+        expect(gqlMissing).to.equal(null);
+        expect(Number(gqlExisting.id)).to.equal(3);
+      } else {
+        expect(gqlMissing).to.deep.equal({ success: false });
+        expect(gqlExisting).to.deep.equal({ success: true });
+      }
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);

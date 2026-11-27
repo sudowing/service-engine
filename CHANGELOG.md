@@ -327,6 +327,15 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   now gets the same logged 500 body as a failing records query.
 
 ### Changed (breaking)
+- An update's outcome comes from the rows it affected, on every interface
+  (P7). On dialects without RETURNING (SQLite, MySQL, Oracle), updating a
+  row that doesn't exist answered REST `204` and GraphQL
+  `{ success: true }`, while gRPC answered `{ success: false }`. Now:
+  - REST answers `404`, as it already did on Postgres and SQL Server;
+  - GraphQL answers `{ success: false }`;
+  - gRPC is unchanged.
+
+  An update that sets a row's current values still counts as a match.
 - REST query-string edge cases (P12) answer 400 with an explanation
   instead of a silently wrong result:
   - a single-value filter sent twice (`handle=alpha&handle=bravo`) used to

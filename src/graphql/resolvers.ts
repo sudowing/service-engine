@@ -1,7 +1,10 @@
 import { ApolloServerErrorCode } from "@apollo/server/errors";
 import { GraphQLError } from "graphql";
 
-import { NON_RETURNING_SUCCESS_RESPONSE } from "../const";
+import {
+  NON_RETURNING_FAILURE_RESPONSE,
+  NON_RETURNING_SUCCESS_RESPONSE,
+} from "../const";
 import { genCountQuery } from "../database";
 import { IServiceResolverResponse, IClassResourceMap } from "../interfaces";
 import {
@@ -112,7 +115,13 @@ export const makeServiceResolver =
         const data =
           !supportsReturn && ["create", "update"].includes(operation)
             ? operation === "update"
-              ? [NON_RETURNING_SUCCESS_RESPONSE]
+              ? // success is whether a row was updated (P7: it was always
+                // true, also for a missing row)
+                [
+                  _records > 0
+                    ? NON_RETURNING_SUCCESS_RESPONSE
+                    : NON_RETURNING_FAILURE_RESPONSE,
+                ]
               : NON_RETURNING_SUCCESS_RESPONSE
             : resource.transformRecords(_records);
 

@@ -197,6 +197,20 @@ export const serviceView = ({
       };
     }
 
+    // an update that matched no row is a 404 on every dialect. Dialects
+    // without RETURNING report the affected-row count; they used to answer
+    // 204 regardless (P7). Returning dialects reach the empty-output 404.
+    if (
+      category === "service" &&
+      dbCallSuccessful &&
+      !supportsReturn &&
+      operation === cnst.UPDATE.toLowerCase() &&
+      records === 0
+    ) {
+      ctx.status = HTTP_STATUS.NOT_FOUND;
+      return;
+    }
+
     // not all dialects return data. for those that dont -- send 204 & NOBODY.
     // checked before the empty-output 404: some drivers (oracledb) report an
     // empty result for a successful single-record insert. `debug` never
