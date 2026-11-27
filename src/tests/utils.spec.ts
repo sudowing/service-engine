@@ -304,6 +304,72 @@ describe("utils", () => {
     });
   });
 
+  // P4: redacted fields are never rendered (`fields` can't select them) but
+  // stay queryable: filters, read conditions and orderBy
+  describe("redacted fields", () => {
+    const validator = Joi.object({
+      id: Joi.number().integer().invalid(cnst.SYMBOL_UNIQUE_KEY_COMPONENT),
+      handle: Joi.string(),
+      secret: Joi.string(),
+    });
+    const redacted = ["secret"];
+
+    it("can't be selected with `fields`, on any interface", () => {
+      for (const [apiType, fields] of [
+        ["REST", "id,secret"],
+        ["GRAPHQL", ["id", "secret"]],
+      ] as const) {
+        const { errors } = utils.queryContextParser(
+          validator,
+          { fields } as any,
+          apiType,
+          redacted
+        );
+        // the same error as a column that doesn't exist
+        expect(errors, apiType).to.deep.equal([
+          {
+            field: "fields",
+            error:
+              "'fields' in context does not support submitted fields: secret",
+          },
+        ]);
+      }
+    });
+
+    it("can still be used in orderBy", () => {
+      const { errors, context } = utils.queryContextParser(
+        validator,
+        { fields: "id,handle", orderBy: "secret:desc" },
+        "REST",
+        redacted
+      );
+      expect(errors).to.deep.equal([]);
+      expect(context.orderBy).to.deep.equal([
+        { column: "secret", order: "desc" },
+      ]);
+    });
+
+    it("can still be filtered on and used as a read condition", async () => {
+      const { schema, meta, report } = utils.validationExpander(
+        validator,
+        redacted
+      );
+      const { errors, components } = await meta.searchQueryParser(
+        { "secret.like": "s%" },
+        "REST"
+      );
+      expect(errors).to.deep.equal([]);
+      expect(components[0]).to.include({ field: "secret", operation: "like" });
+      expect(
+        await schema.read.validateAsync({ id: 1, secret: "s1" })
+      ).to.deep.equal({ id: 1, secret: "s1" });
+      // ...while never being part of what is rendered by default
+      for (const operation of ["create", "read", "update", "search"]) {
+        expect(report[operation], operation).to.not.have.property("secret");
+      }
+    });
+  });
+
   describe("validate helpers", () => {
     it("derive operation specific validators", async () => {
       const original = mocks.testKeyedTable;

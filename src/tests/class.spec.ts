@@ -108,6 +108,56 @@ describe("class", () => {
     });
   });
 
+  // P4: a redacted field is never rendered, but can be queried (the
+  // partition-key pattern: engineers know it exists, it isn't advertised)
+  describe("redacted fields", () => {
+    const redactedResource = (middlewareFn?: any) =>
+      makeResource(db, { redactedFields: ["score"], middlewareFn });
+
+    it("is never rendered: not by default, and not via `fields`", async () => {
+      const resource = redactedResource();
+      const { result } = await resource.search(input({}, { orderBy: "id" }));
+      expect((await result.sql)[0]).to.not.have.property("score");
+      for (const call of [
+        resource.search(input({}, { fields: "id,score" })),
+        resource.read(input({ id: 2 }, { fields: "id,score" })),
+        resource.create(input({ id: 9 }, { fields: "id,score" })),
+        resource.update(input({ id: 2, handle: "x" }, { fields: "score" })),
+      ]) {
+        expect((await call).errorType).to.equal(cnst.CONTEXT_ERRORS);
+      }
+    });
+
+    it("can be filtered on and ordered by", async () => {
+      const resource = redactedResource();
+      const { result } = await resource.search(
+        input({ "score.gte": "2" }, { fields: "id", orderBy: "score:desc" })
+      );
+      expect(await result.sql).to.deep.equal([{ id: 3 }, { id: 2 }]);
+    });
+
+    it("can be a read condition", async () => {
+      const resource = redactedResource();
+      const hit = await resource.read(input({ id: 2, score: 2.5 }));
+      expect(await hit.result.sql).to.deep.equal([
+        { id: 2, handle: "bravo", geom: null },
+      ]);
+      const miss = await resource.read(input({ id: 2, score: 9 }));
+      expect(await miss.result.sql).to.deep.equal([]);
+    });
+
+    it("can be set by middleware (partition key)", async () => {
+      const resource = redactedResource((query) => ({
+        ...query,
+        "score.gte": "2",
+      }));
+      const { result } = await resource.search(
+        input({ "handle.like": "%a%" }, { fields: "id", orderBy: "id" })
+      );
+      expect(await result.sql).to.deep.equal([{ id: 2 }, { id: 3 }]);
+    });
+  });
+
   describe("create / read / update / delete", () => {
     it("create validates one or many records and builds the insert", async () => {
       const resource = makeResource(db);

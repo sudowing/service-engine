@@ -468,10 +468,14 @@ export const searchQueryParser = async (
 export const queryContextParser = (
   validator: Joi.Schema,
   query: ts.IParamsSearchQueryParser,
-  apiType: string
+  apiType: string,
+  redactedFields: string[] = []
 ): ts.IQueryContextResponse => {
   const errors = [];
   query = normalizeContextAliases(query);
+  // redacted fields are never rendered: `fields` can't select them. They
+  // remain queryable (filters, read conditions, `orderBy`); see README.
+  const hidden = new Set(redactedFields);
 
   const context: ts.ISearchQueryContext = {
     ...cnst.SEARCH_QUERY_CONTEXT,
@@ -497,6 +501,7 @@ export const queryContextParser = (
           key === "fields" ? value : value.map(({ column }) => column);
         const unsupportedFields = values.filter(
           (field) =>
+            (key === "fields" && hidden.has(field)) ||
             !validator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].get(field)
         );
         // if attempting to use unsupported fields in context -- add error objects

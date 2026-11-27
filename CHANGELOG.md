@@ -202,6 +202,17 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - change-case 5 keeps accented characters in a non-ASCII `appShortName` or
   migration name. Resource names were already limited to `[0-9a-zA-Z_]`.
 
+### Security
+- A redacted field can no longer be returned (P4). `redactedFields` keeps a
+  column out of responses and published docs, but REST
+  `|fields=id,secret` still returned it on search, keyed reads and the
+  `RETURNING` columns of create / update (pg, mssql). Selecting a redacted
+  field now fails with the same 400 / `BAD_USER_INPUT` /
+  `INVALID_ARGUMENT` error as a column that doesn't exist. gRPC listed it in
+  `context.fields` without returning it; that now fails the same way.
+  Redacted fields remain queryable by design: filters, keyed-read
+  conditions, `orderBy` and middleware conditions are unchanged.
+
 ### Added
 - `GET /readyz` readiness check: `select 1` with a timeout, plus pool and gRPC
   state. Answers 200 (`ready` / `degraded`) or 503 (`not_ready`); errors carry

@@ -204,6 +204,7 @@ export class Resource implements ts.IClassResource {
   public geoFields?: ts.IObjectGeoFields;
   public supportsReturn: boolean;
   public pageLimit: number;
+  public redactedFields: string[];
 
   public schema: ts.IValidationExpanderSchema;
   public report: ts.IValidationExpanderReport;
@@ -238,10 +239,11 @@ export class Resource implements ts.IClassResource {
     this.geoFields = geoFields;
     this.supportsReturn = supportsReturn;
     this.pageLimit = pageLimit;
+    this.redactedFields = redactedFields || [];
 
     const { schema, report, meta } = util.validationExpander(
       validator,
-      redactedFields || []
+      this.redactedFields
     );
     this.schema = schema;
     this.report = report;
@@ -276,8 +278,9 @@ export class Resource implements ts.IClassResource {
 
   /**
    * @description Parses the caller supplied context (fields, orderBy, page,
-   * ...) against this resource's validator. Legacy key spellings
-   * (`seperator`) are accepted. Always returns a fresh context;
+   * ...) against this resource's validator. Redacted fields can't be
+   * selected in `fields` (never rendered) but stay usable in `orderBy`.
+   * Legacy key spellings (`seperator`) are accepted. Always returns a fresh context;
    * `errorType`/`error` are set when the context references unknown fields.
    * @param {ts.IParamsProcessBase} input
    * @returns {ts.IResourceContextParserResponse}
@@ -296,7 +299,8 @@ export class Resource implements ts.IClassResource {
     const { errors, context } = util.queryContextParser(
       this.validator,
       util.normalizeContextAliases(input.context),
-      input.apiType
+      input.apiType,
+      this.redactedFields
     );
     const rejection = errors.length
       ? util.rejectResource(cnst.CONTEXT_ERRORS, errors)

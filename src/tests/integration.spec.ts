@@ -288,6 +288,43 @@ function integrationSuite(dialect: TDialect) {
       expect(logs.map(({ msg }) => msg)).to.have.members(["m1", "m2"]);
     });
 
+    // P4: a redacted column is never rendered. 1.x returned it to
+    // `|fields=id,secret`; it now fails like an unknown column. It stays
+    // queryable: filters, read conditions and orderBy (partition-key use).
+    it("never renders a redacted field, but it stays queryable", async () => {
+      const users = `/service/${P}users`;
+      for (const [redacted, unknown] of [
+        [`${users}?|fields=id,secret`, `${users}?|fields=id,nope`],
+        [
+          `${users}/record?id=1&|fields=id,secret`,
+          `${users}/record?id=1&|fields=id,nope`,
+        ],
+      ]) {
+        const [a, b] = [
+          await rest("GET", redacted),
+          await rest("GET", unknown),
+        ];
+        expect([a.status, b.status], redacted).to.deep.equal([400, 400]);
+        expect(a.text.replaceAll("secret", "X"), redacted).to.equal(
+          b.text.replaceAll("nope", "X")
+        );
+      }
+
+      const filtered = await rest("GET", `${users}?secret=s2&|fields=id`);
+      expect(ids(filtered.json)).to.deep.equal([2]);
+      const ordered = await rest(
+        "GET",
+        `${users}?|orderBy=secret:desc&|fields=id`
+      );
+      expect(ids(ordered.json)).to.deep.equal([3, 2, 1]);
+      const read = await rest("GET", `${users}/record?id=1&secret=s1`);
+      expect(read.status).to.equal(200);
+      expect(read.json).to.include({ handle: "alpha" });
+      expect(read.json).to.not.have.property("secret");
+      const miss = await rest("GET", `${users}/record?id=1&secret=nope`);
+      expect(miss.status).to.equal(404);
+    });
+
     it("rejects bad searches with 400", async () => {
       const { status, json } = await rest("GET", `/service/${P}users?nope=1`);
       expect(status).to.equal(400);
@@ -652,6 +689,17 @@ function integrationSuite(dialect: TDialect) {
         "alpha",
       ]);
       expect(Number(search.count)).to.equal(2);
+    });
+
+    it("never renders a redacted field, but orders by it (P4)", async () => {
+      const err: any = await rpc(`Search${N}Users`, {
+        context: { fields: "id,secret" },
+      }).catch((e) => e);
+      expect(err.code).to.equal(grpc.status.INVALID_ARGUMENT);
+      const ordered = await rpc(`Search${N}Users`, {
+        context: { orderBy: "secret:desc", fields: "id" },
+      });
+      expect(ids(ordered.data)).to.deep.equal([3, 2, 1]);
     });
 
     it("sends x-served-by as gRPC initial metadata", async () => {

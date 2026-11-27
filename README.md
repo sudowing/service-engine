@@ -94,6 +94,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 | **Resources without a permitted operation are not published at all**: no GraphQL types, proto messages, OpenAPI entries or `/resources` / `/db_resources` listings. | Nothing, unless generated client code referenced types of resources it could never call. |
 | **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
 | **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
+| **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
 | **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
 
 Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
@@ -596,6 +597,20 @@ To solve this.... I intentionally create a view that exists only for reference h
 In some situations, it may be useful to redact columns from database records -- while still maintaining the ability to support querying that dimension.
 
 This feature works best when paired with a middleware function that would to derive query conditions from a submitted query on the fly.
+
+A typical use is a **partition key**. The engineers who build against the service know the column exists, but it isn't advertised to everyone else:
+
+| | Redacted field |
+|---|---|
+| Returned in responses | **Never**, on REST, GraphQL or gRPC. Selecting it (`\|fields=id,partition_key`) answers 400, the same error as a column that doesn't exist. This includes the `RETURNING` columns of create and update. |
+| Published in OpenAPI, the GraphQL schema or the `.proto` | No |
+| Filter on it: `partition_key=abc`, `partition_key.in=a,b` | **Yes** |
+| Use it as a keyed-read condition: `/record?id=1&partition_key=abc` | **Yes** |
+| Order by it: `\|orderBy=partition_key` | **Yes** |
+| Set by middleware, as in the example below | **Yes** |
+| Written on create / update | **Yes** |
+
+Redaction hides a column from **output**; it is not access control. A caller who knows the name can still filter on it, so don't redact a column whose values must stay secret (a password hash, a token). Leave such a column out of the database view you publish instead.
 
 Below is an example of how to redact fields for a given db resource:
 
