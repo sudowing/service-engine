@@ -27,13 +27,14 @@
     "url": "git+https://github.com/sudowing/service-engine.git"
   },
   "author": "open-source@joewingard.com",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/sudowing/service-engine/issues"
   },
   "homepage": "https://github.com/sudowing/service-engine#readme",
   "files": [
-    "lib/**/*"
+    "lib/**/*",
+    "CHANGELOG.md"
   ],
   "dependencies": {
     "@apollo/server": "^5.5.2",

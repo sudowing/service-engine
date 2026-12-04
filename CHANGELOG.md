@@ -522,7 +522,7 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
 - Initial Release
 
 [Unreleased]: https://github.com/sudowing/service-engine/compare/v1.9.1...HEAD
-[1.9.0]: https://github.com/sudowing/service-engine/compare/v1.9.0...v1.9.1
+[1.9.1]: https://github.com/sudowing/service-engine/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sudowing/service-engine/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/sudowing/service-engine/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sudowing/service-engine/compare/v1.6.0...v1.7.0
