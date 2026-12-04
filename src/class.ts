@@ -18,6 +18,9 @@ type TToQuery = (args: any) => Knex.QueryBuilder | Promise<any>;
  * query. They are stripped when a resource is used as the subquery of a
  * complex resource.
  */
+/** the paging column knex's Oracle compiler adds when a query has an offset */
+const ORACLE_ROWNUM = "ROWNUM_";
+
 const SUBQUERY_EXCLUDED_CONTEXT_KEYS = [
   "separator",
   "orderBy",
@@ -204,6 +207,26 @@ export const transformBooleanRecords = (
         record[field] = record[field] !== 0;
       }
     }
+    return record;
+  });
+};
+
+/**
+ * @description Removes the `ROWNUM_` column knex adds to an Oracle query with
+ * an offset (`select row_.*, ROWNUM rownum_ ...`): it is paging machinery,
+ * not data. A resource that really has a `ROWNUM_` column keeps it.
+ * @param {ts.IValidatorInspectorReport} report
+ * @param {*} records
+ */
+export const transformOracleRecords = (
+  report: ts.IValidatorInspectorReport,
+  records: any
+) => {
+  if (!Array.isArray(records) || !records.length) return records;
+  if (report[ORACLE_ROWNUM] || !(ORACLE_ROWNUM in records[0])) return records;
+
+  return records.map((record) => {
+    delete record[ORACLE_ROWNUM];
     return record;
   });
 };
@@ -457,7 +480,8 @@ export class Resource implements ts.IClassResource {
   /**
    * @description Post-processes database records before they are returned.
    * PostGIS geometries arrive as WKB and are converted to GeoJSON; SQLite
-   * booleans arrive as 0/1 and are returned as true/false.
+   * booleans arrive as 0/1 and are returned as true/false; Oracle's paging
+   * column `ROWNUM_` is removed.
    * @param {any[]} records
    */
   transformRecords(records: any[]) {
@@ -466,6 +490,8 @@ export class Resource implements ts.IClassResource {
         return transformGeoRecords(this.report.search, records);
       case "sqlite3":
         return transformBooleanRecords(this.report.search, records);
+      case "oracledb":
+        return transformOracleRecords(this.report.search, records);
       default:
         return records;
     }

@@ -239,6 +239,9 @@ Bugs present in 1.9.1 (IDs match the bug catalog in the modernization notes).
   the logs.
 
 ### Fixed
+- Oracle: a search past the first page no longer returns knex's paging
+  column `ROWNUM_` in every row (REST; GraphQL and gRPC only return
+  declared fields). A resource with a real `ROWNUM_` column keeps it.
 - Startup logs a warning when two database resources publish the same
   name (P16). Names are `${schema}_${table}`, so `a_b.c` and `a.b_c` are
   both `a_b_c`; such resources share one set of routes and types, with

@@ -10,6 +10,7 @@ import {
   genericResourceCall,
   transformBooleanRecords,
   transformGeoRecords,
+  transformOracleRecords,
 } from "../class";
 import * as cnst from "../const";
 
@@ -413,6 +414,30 @@ describe("class", () => {
         { on: null, n: 2 },
       ]);
       expect(transformBooleanRecords(report, 3)).to.equal(3);
+    });
+
+    it("removes knex's ROWNUM_ paging column (oracledb)", () => {
+      const report: any = { id: { type: "number" } };
+      expect(
+        transformOracleRecords(report, [
+          { id: 3, ROWNUM_: 3 },
+          { id: 4, ROWNUM_: 4 },
+        ])
+      ).to.deep.equal([{ id: 3 }, { id: 4 }]);
+      // a page-1 query has no ROWNUM_; the rows come back unchanged
+      expect(transformOracleRecords(report, [{ id: 1 }])).to.deep.equal([
+        { id: 1 },
+      ]);
+      // a real column of that name is data, and stays
+      const real: any = { id: { type: "number" }, ROWNUM_: { type: "number" } };
+      expect(
+        transformOracleRecords(real, [{ id: 1, ROWNUM_: 9 }])
+      ).to.deep.equal([{ id: 1, ROWNUM_: 9 }]);
+      expect(transformOracleRecords(report, 3)).to.equal(3);
+      const resource = makeResource(knex({ client: "oracledb" }));
+      expect(
+        resource.transformRecords([{ id: 2, handle: "b", ROWNUM_: 2 }])
+      ).to.deep.equal([{ id: 2, handle: "b" }]);
     });
 
     it("leaves non-array results (delete counts) untouched", () => {

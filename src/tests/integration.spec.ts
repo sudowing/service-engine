@@ -260,6 +260,8 @@ function integrationSuite(dialect: TDialect) {
         `/service/${P}users?|orderBy=id&|limit=1&|page=2&|fields=id`
       );
       expect(ids(page.json)).to.deep.equal([2]);
+      // whole rows: Oracle's paging column ROWNUM_ is not returned
+      expect(page.json).to.deep.equal([{ id: 2 }]);
       const range = await rest(
         "GET",
         `/service/${P}posts?views.range=1,10&|orderBy=id&|fields=id`
@@ -384,7 +386,7 @@ function integrationSuite(dialect: TDialect) {
       const page2 = await rest("GET", `${logs}&|limit=1&|page=2`, {
         headers: { "x-get-count": "1" },
       });
-      expect(page2.json.map(({ msg }) => msg)).to.deep.equal(["m2"]);
+      expect(page2.json).to.deep.equal([{ msg: "m2" }]);
       expect(Number(page2.headers.get("x-count"))).to.equal(2);
       expect(middlewareCalls - calls).to.equal(1);
 
