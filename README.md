@@ -13,7 +13,9 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [The database is the contract](#design-philosophy_database-is-the-contract)
     * [Authentication & authorization live in your gateway](#design-philosophy_auth-in-the-gateway)
     * [Deployment requirements](#design-philosophy_deployment-requirements)
-* [Upgrading to 2.0](#upgrading-to-2-0)
+* [Quick Start](#quick-start)
+    * [Prebuilt Docker Container](#quick-start_prebuilt-docker-container)
+    * [Install from npm](#quick-start_install-from-npm)
 * [Overview](#overview)
     * [REST **and** GraphQL **and** gRPC](#overview_rest-graphql-grpc)
     * [Auto Inspection](#overview_auto-inspection)
@@ -79,6 +81,7 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [Forkable Service Template ](#related-projects_forkable-service-template)
     * [Local DB Development Guide](#related-projects_local-db-development-guide)
 * [Setup & Feature Video Walkthrough](#video-walkthrough-setup-and-features)
+* [Upgrading to 2.0](#upgrading-to-2-0)
 * [Versioning](#versioning)
 * [License](#license)
 
@@ -135,41 +138,6 @@ These follow directly from the two decisions above:
 4. **Consider `servedByHeader: false`** if responses leave your network: the [`x-served-by`](#rest-endpoints_served_by) header names the instance.
 5. **Review migrations as API changes** (see above).
 
-# <a id="upgrading-to-2-0"></a>Upgrading to 2.0
-
-`ignite()`, `initPostProcessing`, `permit`, `genNextMigrationName` and `modularMigration` take the same arguments as in 1.x, and REST URLs, GraphQL operations and gRPC services are unchanged. Breaking changes:
-
-| Change | What to do |
-|---|---|
-| **Node.js >= 24** is required. | Upgrade Node (26 is the current LTS). |
-| **PostGIS radius search measures meters.** 1.x searched about 1/10 of the requested distance. | Pass the real distance; remove any multiplier added to compensate. |
-| **GraphQL error messages and codes.** Invalid requests: `"Bad request: <errorType>"` (code `BAD_USER_INPUT`). Database / server faults: `"Internal server error"` with code `INTERNAL_SERVER_ERROR` (was `BAD_USER_INPUT`). | Match on `extensions.code` or `extensions.detail.errorType`, not message text. |
-| **gRPC status codes.** `INVALID_ARGUMENT`, `NOT_FOUND` or `INTERNAL` instead of always `UNKNOWN`. The `details` JSON is unchanged. | Replace checks for `UNKNOWN`. |
-| **Generated `.proto` uses `optional`** where it used `required` (invalid in proto3). Field numbers and the wire format are unchanged. | Regenerate stubs from `/proto` when convenient; existing clients keep working. |
-| **SQLite `boolean` columns are booleans** (OpenAPI `boolean`, GraphQL `Boolean`, proto `bool`) instead of numbers. Responses return `true`/`false` instead of `1`/`0`; values other than true/false (REST also takes `1`/`0`/`"1"`/`"0"`) are rejected. | Read booleans from SQLite responses; send `true`/`false` in GraphQL. gRPC clients on the old `.proto` keep working. |
-| **`ENABLE_HARD_DELETE=false` (soft delete) was removed.** `DELETE` always removes records; setting the variable to a false value makes `ignite()` reject with `StartupError` code `SOFT_DELETE_REMOVED`. | Unset it. To keep records, remove delete permission for the resource and flag records with an update (see [Soft Delete](#application-recommendations_soft-delete)). |
-| **Resources without a permitted operation are not published at all**: no GraphQL types, proto messages, OpenAPI entries or `/resources` / `/db_resources` listings. | Nothing, unless generated client code referenced types of resources it could never call. |
-| **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
-| **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
-| **Updating a row that doesn't exist reports it** (SQLite, MySQL, Oracle). REST answers `404` (was `204`) and GraphQL `{ success: false }` (was `{ success: true }`), matching Postgres and SQL Server and gRPC. | Treat 404 / `success: false` on update as "no such record". |
-| **Postgres `bigint` is a GraphQL `String`** (was `Float`), as it already was on REST, gRPC, SQL Server and Redshift; `int4range` / `int8range` too. As `Float`, a `bigint` past 2^53 came back wrong (`9007199254740993` as `…992`), and reading, updating or deleting by a `bigint` key always failed (the key arrived as a number; the column validates as text). | Send and read `bigint` values as strings in GraphQL (`id: "42"`); regenerate typed GraphQL clients. |
-| **gRPC JSON columns are `google.protobuf.Value`** (Postgres `json` / `jsonb` / `jsonpath`, MySQL `json`) instead of `google.protobuf.Struct`. A Struct can only hold an object, so arrays and scalars were mangled (`[1,2]` arrived as `{"0":1,"1":2}`) or lost (`5` arrived as `{}`). Input messages still take JSON as a string; geometry columns stay `Struct`. | Regenerate gRPC stubs from `/proto`; read JSON columns as a `Value` (an object arrives as `struct_value`). |
-| **Middleware sees GraphQL / gRPC list values as arrays.** `in`, `range`, `geo_*` values from GraphQL and gRPC reach `resourceSearchMiddleware` as arrays (`{ "id.in": [1, 2] }`), not as text joined with the separator. Joining and re-splitting turned an element containing the separator into two values. REST is unchanged. | Middleware that reads list values from GraphQL / gRPC: handle arrays. |
-| **Ambiguous or empty query values are rejected (400).** Before, each of these silently did something else:<br>• a filter repeated with a single-value operator (`handle=a&handle=b`) searched for the text `'a,b'`;<br>• a repeated `\|page`, `\|limit`, `\|separator` or `\|distinct` was taken as a list;<br>• an `orderBy` direction other than `asc` / `desc` sorted ascending;<br>• an empty number (`id=`) and an empty list item (`id.in=1,,2`, a GraphQL range missing a bound) searched for `0`.<br>A repeated `\|fields` / `\|orderBy` combines into one list, and `uppercase DESC` now works. | Send one value per single-value filter (or use `.in`), `asc` / `desc`, and no empty values. |
-| **`page` and `limit` are validated.** They must be whole numbers of 1 or more; anything else is a 400 / `BAD_USER_INPUT` / `INVALID_ARGUMENT` whose message explains the rule. 1.x quietly used the defaults for `0` and text. A negative `limit` bypassed `paginationLimit` (SQLite returned every row; other databases failed with a 500), a negative `page` failed with a 500 (and over gRPC ended the process), and a fractional `page` returned half a page. A `limit` above the maximum is still capped. | Send whole numbers of 1 or more, or leave the keys out to get the defaults. |
-| **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
-| **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
-
-Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
-
-New in 2.0, with nothing to change on upgrade:
-
-- **A readiness check, [`/readyz`](#rest-endpoints_readiness_check).** It checks the database, the pool and gRPC, and the gRPC port serves the standard `grpc.health.v1` service.
-- **`/healthz` stays the liveness check.** It's unchanged apart from a new `hostname` field.
-- **An `x-served-by: <hostname>` header on every response.**
-
-See [Health Probes](#application-recommendations_health-probes) for which one to use where.
-
 # <a id="quick-start"></a>Quick Start
 
 ## <a id="quick-start_prebuilt-docker-container"></a>Prebuilt Docker Container
@@ -177,6 +145,53 @@ See [Health Probes](#application-recommendations_health-probes) for which one to
 The fastest way to get up and running with this project, is to fork a [prebuilt docker app](https://github.com/sudowing/service-engine-template)  that implements the framework.
 
 This project runs the public Docker container and contains only migrations and related configurations.
+
+## <a id="quick-start_install-from-npm"></a>Install from npm
+
+The npm package doesn't include database drivers, other than `sqlite3`. Install the driver for your database next to it:
+
+```sh
+npm install service-engine knex
+npm install pg        # or the driver for your database, from the table below
+```
+
+| Database | knex `client` | Driver to install | Version tested with 2.0 |
+|---|---|---|---|
+| PostgreSQL (+ PostGIS) | `pg` | `pg` | `^8.23.1` |
+| Redshift | `redshift` | `pg` | `^8.23.1` |
+| MySQL | `mysql2` | `mysql2` | `^3.24.6` |
+| SQL Server | `mssql` | `tedious` | `^20.4.3` |
+| Oracle | `oracledb` | `oracledb` | `^26.0.0` |
+| SQLite | `sqlite3` | none: installed with `service-engine` | `5.1.7` |
+
+- **Oracle needs no Oracle Instant Client.** `oracledb` runs in thin mode, a pure JavaScript driver.
+- **Missing driver:** if the driver for your `client` isn't installed, knex fails at startup with `Cannot find module '<driver>'`.
+- **[Prebuilt Docker container](#quick-start_prebuilt-docker-container):** the image comes with every driver installed.
+
+Create a knex instance for your database and pass it to `ignite()`:
+
+```js
+const knex = require("knex");
+const { ignite } = require("service-engine");
+
+const db = knex({
+  client: "pg",
+  connection: { host: "localhost", port: 5432, user: "postgres", password: "secret", database: "app" },
+});
+
+const metadata = { appShortName: "my-app", title: "My App" };
+
+ignite({ db, metadata }).then(({ App, logger }) => {
+  App.listen(8080, () => logger.info("listening on 8080"));
+});
+```
+
+- **Root routes:** `/healthz`, `/readyz`, `/openapi`, `/schema`, `/proto` and `/resources` are served at the root.
+- **Resource routes** are under `/<appShortName>`, for example `GET /my-app/service/public_users`.
+- **GraphQL** is at `/<appShortName>/graphql/`. The trailing slash is required.
+- **`serviceVersion`** in `/healthz` comes from the `APP_VERSION` environment variable, or from `npm_package_version` when started with `npm start`. Without either it reports the placeholder `99.98.976`.
+
+[Application Configurations](#application-configurations) covers every other `ignite()` option.
 
 # <a id="overview"></a>Overview
 
@@ -1022,6 +1037,41 @@ Videos have been produced covering the following topics related to setup & Featu
 - [GraphQL Playground and Geoqueries](https://youtu.be/8y5BMjHVRUA)
 - [gRPC Service (CRUD & Geoqueries)](https://youtu.be/HFzwwLIqrfQ)
 - [DB Schema Migrations](https://youtu.be/84D8_--K5cs)
+
+# <a id="upgrading-to-2-0"></a>Upgrading to 2.0
+
+`ignite()`, `initPostProcessing`, `permit`, `genNextMigrationName` and `modularMigration` take the same arguments as in 1.x, and REST URLs, GraphQL operations and gRPC services are unchanged. Breaking changes:
+
+| Change | What to do |
+|---|---|
+| **Node.js >= 24** is required. | Upgrade Node (26 is the current LTS). |
+| **PostGIS radius search measures meters.** 1.x searched about 1/10 of the requested distance. | Pass the real distance; remove any multiplier added to compensate. |
+| **GraphQL error messages and codes.** Invalid requests: `"Bad request: <errorType>"` (code `BAD_USER_INPUT`). Database / server faults: `"Internal server error"` with code `INTERNAL_SERVER_ERROR` (was `BAD_USER_INPUT`). | Match on `extensions.code` or `extensions.detail.errorType`, not message text. |
+| **gRPC status codes.** `INVALID_ARGUMENT`, `NOT_FOUND` or `INTERNAL` instead of always `UNKNOWN`. The `details` JSON is unchanged. | Replace checks for `UNKNOWN`. |
+| **Generated `.proto` uses `optional`** where it used `required` (invalid in proto3). Field numbers and the wire format are unchanged. | Regenerate stubs from `/proto` when convenient; existing clients keep working. |
+| **SQLite `boolean` columns are booleans** (OpenAPI `boolean`, GraphQL `Boolean`, proto `bool`) instead of numbers. Responses return `true`/`false` instead of `1`/`0`; values other than true/false (REST also takes `1`/`0`/`"1"`/`"0"`) are rejected. | Read booleans from SQLite responses; send `true`/`false` in GraphQL. gRPC clients on the old `.proto` keep working. |
+| **`ENABLE_HARD_DELETE=false` (soft delete) was removed.** `DELETE` always removes records; setting the variable to a false value makes `ignite()` reject with `StartupError` code `SOFT_DELETE_REMOVED`. | Unset it. To keep records, remove delete permission for the resource and flag records with an update (see [Soft Delete](#application-recommendations_soft-delete)). |
+| **Resources without a permitted operation are not published at all**: no GraphQL types, proto messages, OpenAPI entries or `/resources` / `/db_resources` listings. | Nothing, unless generated client code referenced types of resources it could never call. |
+| **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
+| **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
+| **Updating a row that doesn't exist reports it** (SQLite, MySQL, Oracle). REST answers `404` (was `204`) and GraphQL `{ success: false }` (was `{ success: true }`), matching Postgres and SQL Server and gRPC. | Treat 404 / `success: false` on update as "no such record". |
+| **Postgres `bigint` is a GraphQL `String`** (was `Float`), as it already was on REST, gRPC, SQL Server and Redshift; `int4range` / `int8range` too. As `Float`, a `bigint` past 2^53 came back wrong (`9007199254740993` as `…992`), and reading, updating or deleting by a `bigint` key always failed (the key arrived as a number; the column validates as text). | Send and read `bigint` values as strings in GraphQL (`id: "42"`); regenerate typed GraphQL clients. |
+| **gRPC JSON columns are `google.protobuf.Value`** (Postgres `json` / `jsonb` / `jsonpath`, MySQL `json`) instead of `google.protobuf.Struct`. A Struct can only hold an object, so arrays and scalars were mangled (`[1,2]` arrived as `{"0":1,"1":2}`) or lost (`5` arrived as `{}`). Input messages still take JSON as a string; geometry columns stay `Struct`. | Regenerate gRPC stubs from `/proto`; read JSON columns as a `Value` (an object arrives as `struct_value`). |
+| **Middleware sees GraphQL / gRPC list values as arrays.** `in`, `range`, `geo_*` values from GraphQL and gRPC reach `resourceSearchMiddleware` as arrays (`{ "id.in": [1, 2] }`), not as text joined with the separator. Joining and re-splitting turned an element containing the separator into two values. REST is unchanged. | Middleware that reads list values from GraphQL / gRPC: handle arrays. |
+| **Ambiguous or empty query values are rejected (400).** Before, each of these silently did something else:<br>• a filter repeated with a single-value operator (`handle=a&handle=b`) searched for the text `'a,b'`;<br>• a repeated `\|page`, `\|limit`, `\|separator` or `\|distinct` was taken as a list;<br>• an `orderBy` direction other than `asc` / `desc` sorted ascending;<br>• an empty number (`id=`) and an empty list item (`id.in=1,,2`, a GraphQL range missing a bound) searched for `0`.<br>A repeated `\|fields` / `\|orderBy` combines into one list, and `uppercase DESC` now works. | Send one value per single-value filter (or use `.in`), `asc` / `desc`, and no empty values. |
+| **`page` and `limit` are validated.** They must be whole numbers of 1 or more; anything else is a 400 / `BAD_USER_INPUT` / `INVALID_ARGUMENT` whose message explains the rule. 1.x quietly used the defaults for `0` and text. A negative `limit` bypassed `paginationLimit` (SQLite returned every row; other databases failed with a 500), a negative `page` failed with a 500 (and over gRPC ended the process), and a fractional `page` returned half a page. A `limit` above the maximum is still capped. | Send whole numbers of 1 or more, or leave the keys out to get the defaults. |
+| **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
+| **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
+
+Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
+
+New in 2.0, with nothing to change on upgrade:
+
+- **A readiness check, [`/readyz`](#rest-endpoints_readiness_check).** It checks the database, the pool and gRPC, and the gRPC port serves the standard `grpc.health.v1` service.
+- **`/healthz` stays the liveness check.** It's unchanged apart from a new `hostname` field.
+- **An `x-served-by: <hostname>` header on every response.**
+
+See [Health Probes](#application-recommendations_health-probes) for which one to use where.
 
 #  <a id="versioning"></a>Versioning
 
