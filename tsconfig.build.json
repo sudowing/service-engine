@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "sourceMap": false
+  },
+  "exclude": ["lib", "node_modules", "src/tests"]
+}

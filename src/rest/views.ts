@@ -1,19 +1,17 @@
-import { parse as parseURL } from "url";
-
-import * as HTTP_STATUS from "http-status";
+import { status as HTTP_STATUS } from "http-status";
 
 import * as cnst from "../const";
 import { genCountQuery } from "../database";
 import * as ts from "../interfaces";
-import { callComplexResource, permitted } from "../utils";
+import { callComplexResource, publicationPolicy } from "../utils";
 
 const j = JSON.stringify; // convience
 
-const uniqueResource = (tail: string, url: string) =>
-  parseURL(url, true).pathname.endsWith(tail);
+const uniqueResource = (tail: string, pathname: string) =>
+  pathname.endsWith(tail);
 
 // can maybe add prefix to fn signature and use to parse out subquery payload
-const seperateQueryAndContext = (input) =>
+const separateQueryAndContext = (input) =>
   Object.entries(input).reduce(
     (query, [key, value]) => {
       const info = key.startsWith(cnst.PIPE) ? query.context : query.payload;
@@ -23,17 +21,18 @@ const seperateQueryAndContext = (input) =>
     { payload: {}, context: {}, apiType: "REST" } // apiType -- needed for correct queryContext parsing
   );
 
-export const serviceView =
-  ({
-    operations,
-    permissions,
-    resourcesMap,
-    hardDelete,
-    logger,
-    db,
-    supportsReturn,
-  }) =>
-  async (ctx) => {
+export const serviceView = ({
+  operations,
+  permissions,
+  resourcesMap,
+  dbResources,
+  hardDelete,
+  logger,
+  db,
+  supportsReturn,
+}) => {
+  const policy = publicationPolicy(permissions, dbResources);
+  return async (ctx) => {
     const { reqId } = ctx.state;
     let records = null;
 
@@ -41,19 +40,27 @@ export const serviceView =
     const { category, resource } = ctx.params;
     const method = ctx.method;
     const url = ctx.request.url;
-    const record = uniqueResource("/record", url);
+    const record = uniqueResource("/record", ctx.path);
 
     const operation = operations.get(j({ method, record }));
 
-    const permit = permitted(permissions)(resource, operation);
+    // the same publication policy as OpenAPI, GraphQL and gRPC
+    const permit =
+      !!operation &&
+      resourcesMap.hasOwnProperty(resource) &&
+      policy(resource)[operation];
 
-    // only process for /service & /debug, resource && CRUD operation exists, and 404 trailing slashes
+    // only process for /service & /debug, resource && CRUD operation exists, and 404 trailing slashes.
+    // `/record` routes need a primary key: without one an update/delete has
+    // no key condition and would apply to every row (O24); GraphQL, gRPC and
+    // OpenAPI already omit these operations for keyless resources
     if (
       (category !== "service" && category !== "debug") ||
       !operations.has(j({ method, record })) ||
       !permit ||
       !resourcesMap.hasOwnProperty(resource) ||
-      uniqueResource("/record/", url) // no trailing slash
+      (record && !resourcesMap[resource].meta.uniqueKeyComponents.length) ||
+      uniqueResource("/record/", ctx.path) // no trailing slash
     ) {
       ctx.response.status = HTTP_STATUS.NOT_FOUND;
       ctx.response.body = cnst.SERVICE_RESOURCE_NOT_FOUND_BODY;
@@ -66,7 +73,7 @@ export const serviceView =
       );
 
     // TODO: clean this mess up. can be much simplier I think
-    const input = seperateQueryAndContext(ctx.request.query);
+    const input = separateQueryAndContext(ctx.request.query);
 
     if (method !== "GET") {
       input.payload =
@@ -87,6 +94,9 @@ export const serviceView =
       | ts.IParamsProcessDelete = {
       ...input,
       requestId: reqId,
+      // render the SQL only when asked for: `x-get-sql`, or the debug
+      // category (which returns it)
+      includeSql: category === "debug" || !!ctx.get(cnst.HEADER_GET_SQL),
     };
 
     if (operation === cnst.DELETE.toLowerCase()) {
@@ -100,20 +110,39 @@ export const serviceView =
       : resourcesMap[resource][operation]({ ...payload });
     const serviceResponse = await asyncServiceResponse; // validation is now async!
 
+    // do not report success (204) or try to get a count if the db call fails
+    let dbCallSuccessful = true;
+
     // insert db, components
     if (serviceResponse.result) {
-      const sqlString = serviceResponse.result.sql.toString();
-      serviceResponse.result.sqlString = sqlString;
-
       if (ctx.get(cnst.HEADER_GET_SQL)) {
-        ctx.set(cnst.HEADER_SQL, sqlString);
+        // header values must be printable ASCII to arrive intact: SQL with
+        // other characters (`handle = '日'`) is sent percent-encoded and
+        // flagged; it used to fail the whole request with a 500
+        const sql = serviceResponse.result.sqlString;
+        if (/^[\t\x20-\x7e]*$/.test(sql)) {
+          ctx.set(cnst.HEADER_SQL, sql);
+        } else {
+          ctx.set(cnst.HEADER_SQL, encodeURIComponent(sql));
+          ctx.set(cnst.HEADER_SQL_ENCODING, "uri-component");
+        }
       }
 
       if (category === "service") {
-        let dbCallSuccessful = true; // do not try to get count if db call fails
+        // the count is built from the validated search query itself and runs
+        // alongside it (it used to re-run parsing, middleware and validation,
+        // then wait for the records)
+        const countQuery =
+          operation === "search" && ctx.get(cnst.HEADER_GET_COUNT)
+            ? genCountQuery(db, serviceResponse.result.sql)
+            : undefined;
         try {
-          const _records = await serviceResponse.result.sql;
+          const [_records, countRows] = await Promise.all([
+            serviceResponse.result.sql,
+            countQuery,
+          ]);
           records = resourcesMap[resource].transformRecords(_records);
+          if (countRows) ctx.set(cnst.HEADER_COUNT, countRows[0].count);
         } catch (err) {
           records = [
             {
@@ -133,36 +162,6 @@ export const serviceView =
           ctx.response.status = HTTP_STATUS.INTERNAL_SERVER_ERROR;
           dbCallSuccessful = false;
         }
-
-        if (
-          dbCallSuccessful &&
-          operation === "search" &&
-          ctx.get(cnst.HEADER_GET_COUNT)
-        ) {
-          // TODO: instead of building new object `args` -- can prob just delete keys from `payload`
-          const args = {
-            ...payload,
-            reqId,
-          };
-
-          const unsupportedSearchContextKeys = ["orderBy", "page", "limit"];
-          unsupportedSearchContextKeys.forEach((key) => {
-            if (args.context.hasOwnProperty(key)) {
-              delete args.context[key];
-            }
-          });
-
-          const _asyncServiceResponseCount = resourcesMap[resource].hasSubquery
-            ? callComplexResource(resourcesMap, resource, operation, args)
-            : resourcesMap[resource][operation](args);
-
-          const { result: searchCountResult } =
-            await _asyncServiceResponseCount;
-
-          const sqlSearchCount = genCountQuery(db, searchCountResult.sql);
-          const [{ count }] = await sqlSearchCount; // can/should maybe log this
-          ctx.set(cnst.HEADER_COUNT, count);
-        }
       }
       delete serviceResponse.result.sql;
     } else {
@@ -178,10 +177,10 @@ export const serviceView =
           ? records[0]
           : { count: records } // unique resources that are not arrays are only delete
         : method !== "POST"
-        ? records
-        : Array.isArray(payload.payload)
-        ? records
-        : records[0];
+          ? records
+          : Array.isArray(payload.payload)
+            ? records
+            : records[0];
     } else {
       // 'debug' only
       output = {
@@ -198,14 +197,27 @@ export const serviceView =
       };
     }
 
-    if ([null, undefined].includes(output)) {
+    // an update that matched no row is a 404 on every dialect. Dialects
+    // without RETURNING report the affected-row count; they used to answer
+    // 204 regardless (P7). Returning dialects reach the empty-output 404.
+    if (
+      category === "service" &&
+      dbCallSuccessful &&
+      !supportsReturn &&
+      operation === cnst.UPDATE.toLowerCase() &&
+      records === 0
+    ) {
       ctx.status = HTTP_STATUS.NOT_FOUND;
       return;
     }
 
-    // not all dialects return data. for those that dont -- send 204 & NOBODY
-
+    // not all dialects return data. for those that dont -- send 204 & NOBODY.
+    // checked before the empty-output 404: some drivers (oracledb) report an
+    // empty result for a successful single-record insert. `debug` never
+    // writes, so it always returns its payload.
     if (
+      category === "service" &&
+      dbCallSuccessful &&
       !supportsReturn &&
       [cnst.CREATE.toLowerCase(), cnst.UPDATE.toLowerCase()].includes(operation)
     ) {
@@ -213,5 +225,11 @@ export const serviceView =
       return;
     }
 
+    if ([null, undefined].includes(output)) {
+      ctx.status = HTTP_STATUS.NOT_FOUND;
+      return;
+    }
+
     ctx.response.body = output;
   };
+};

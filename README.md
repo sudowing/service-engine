@@ -8,6 +8,14 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 
 #  <a id="table-of-contents"></a>Table of Contents
 
+* [Design Philosophy](#design-philosophy)
+    * [Who it's for](#design-philosophy_who-its-for)
+    * [The database is the contract](#design-philosophy_database-is-the-contract)
+    * [Authentication & authorization live in your gateway](#design-philosophy_auth-in-the-gateway)
+    * [Deployment requirements](#design-philosophy_deployment-requirements)
+* [Quick Start](#quick-start)
+    * [Prebuilt Docker Container](#quick-start_prebuilt-docker-container)
+    * [Install from npm](#quick-start_install-from-npm)
 * [Overview](#overview)
     * [REST **and** GraphQL **and** gRPC](#overview_rest-graphql-grpc)
     * [Auto Inspection](#overview_auto-inspection)
@@ -54,12 +62,17 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [Database | PostgreSQL](#application-recommendations_database-postgre-sql)
     * [Change ](#application-recommendations_change-management-db-migrations)
     * [Soft Delete](#application-recommendations_soft-delete)
+    * [Health Probes: `/healthz` vs `/readyz`](#application-recommendations_health-probes)
 * [Key REST Endpoints](#rest-endpoints)
-    * [Health Check](#rest-endpoints_health_check)
+    * [Health Check (liveness)](#rest-endpoints_health_check)
+    * [Readiness Check](#rest-endpoints_readiness_check)
+    * [`x-served-by` header](#rest-endpoints_served_by)
     * [OpenAPI 3](#rest-endpoints_open_api_3)
     * [.proto file](#rest-endpoints_proto_file)
     * [GraphQL SDL](#rest-endpoints_graph_ql_sdl)
 * [Development Notes](#development-notes)
+    * [Node Version](#development-notes_node-versions)
+    * [Scripts](#development-notes_scripts)
     * [NPM Link](#development-notes_npm-link)
     * [File Watchers](#development-notes_file-watchers)
     * [Publishing](#development-notes_publishing)
@@ -68,9 +81,62 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
     * [Forkable Service Template ](#related-projects_forkable-service-template)
     * [Local DB Development Guide](#related-projects_local-db-development-guide)
 * [Setup & Feature Video Walkthrough](#video-walkthrough-setup-and-features)
+* [Upgrading to 2.0](#upgrading-to-2-0)
 * [Versioning](#versioning)
 * [License](#license)
 
+
+# <a id="design-philosophy"></a>Design Philosophy
+
+Every service that sits on a database needs the same core: typed, validated, documented access to its tables and views, with filtering, paging, counts and aggregates. Service-Engine provides that core off the shelf, on three protocols at once. It deliberately leaves out the concerns that are specific to each organization, so that the core can be generic, dependable and available on day one.
+
+## <a id="design-philosophy_who-its-for"></a>Who it's for
+
+- **MVPs.** Design the schema, run the migrations, and you have a REST, GraphQL and gRPC backend with OpenAPI, a GraphQL schema and a `.proto`. The team spends its time on the product, not on CRUD endpoints.
+- **Existing and acquired databases.** Point it at a PostgreSQL, MySQL, SQL Server, Oracle, SQLite or Redshift database and get a modern API over it, without rewriting the system that owns the data:
+  - [permissions](#application-configurations_permissions) decide what is published;
+  - [redacted fields](#application-configurations_redacted_fields) stay out of responses;
+  - [complex resources](#application-configurations_complex-resources-subqueries) serve the aggregate views people need first.
+- **Internal platforms** that want one consistent query language across REST, GraphQL and gRPC for many data sources.
+
+## <a id="design-philosophy_database-is-the-contract"></a>The database is the contract
+
+The API is derived from the database's own catalog every time the service starts. Tables, views, columns, types, keys and nullability become the resources, fields and validation rules, with no second schema to keep in sync.
+
+That is the point: **the database is the single source of truth.** It also means a schema change is an API change. Renaming or dropping a column changes the API on the next start. Treat migrations with the review you would give an API change, and keep them under change management (see [Change Management | DB Migrations](#application-recommendations_change-management-db-migrations)).
+
+## <a id="design-philosophy_auth-in-the-gateway"></a>Authentication & authorization live in your gateway
+
+Service-Engine has no authentication or user-level authorization, by design.
+
+Auth must be handled, but it is the part of a system that varies most between organizations: identity providers, tokens, roles, tenants, policies. Built into every service, it tends to consume most of a project's time and most of its design discussions. Isolated in a gateway, it is solved once and shared by every service behind it. It can also arrive when the product needs it, which is not always before the MVP.
+
+So the responsibilities split cleanly:
+
+| Layer | Owns |
+|---|---|
+| **Gateway** (or service mesh / proxy) | who the caller is, whether they may call this route or method, rate limits, TLS |
+| **Service-Engine** | what is published (permissions per resource and operation), validation, query building, documentation, observability |
+
+`permissions` decide **what exists** in the API, not **who may call it**. Per-caller data rules (for example a tenant filter) belong in the gateway too:
+
+- rewrite the request (append or overwrite `tenant_id=<caller's tenant>` on searches);
+- restrict the keyed routes and operations for such callers: `/record` on REST, `Read*` / `Update*` / `Delete*` on GraphQL and gRPC.
+
+[Middleware](#application-configurations_middleware) is not a caller-isolation tool: it sees only the search's filters (no request, headers or identity), and runs for searches only.
+
+## <a id="design-philosophy_deployment-requirements"></a>Deployment requirements
+
+These follow directly from the two decisions above:
+
+1. **Only the gateway may reach the service.** With no auth in the engine, any other path is fully open. Restrict, with a Kubernetes NetworkPolicy, a security group or a private interface:
+   - the HTTP port, including the `/debug/` category, which returns SQL;
+   - the documentation endpoints: `/openapi`, `/schema`, `/proto`, `/resources`, `/db_resources`;
+   - **the gRPC port** (50051 by default), which is easy to forget because it isn't on the HTTP port.
+2. **Your gateway must proxy gRPC** (HTTP/2) if you use the gRPC interface. Envoy, Kong, NGINX and most cloud load balancers can.
+3. **Probe the service directly**, not through the gateway: [`/healthz` for liveness and `/readyz` for readiness](#application-recommendations_health-probes).
+4. **Consider `servedByHeader: false`** if responses leave your network: the [`x-served-by`](#rest-endpoints_served_by) header names the instance.
+5. **Review migrations as API changes** (see above).
 
 # <a id="quick-start"></a>Quick Start
 
@@ -79,6 +145,53 @@ It can be implemented via an [NPM package](https://www.npmjs.com/package/service
 The fastest way to get up and running with this project, is to fork a [prebuilt docker app](https://github.com/sudowing/service-engine-template)  that implements the framework.
 
 This project runs the public Docker container and contains only migrations and related configurations.
+
+## <a id="quick-start_install-from-npm"></a>Install from npm
+
+The npm package doesn't include database drivers, other than `sqlite3`. Install the driver for your database next to it:
+
+```sh
+npm install service-engine knex
+npm install pg        # or the driver for your database, from the table below
+```
+
+| Database | knex `client` | Driver to install | Version tested with 2.0 |
+|---|---|---|---|
+| PostgreSQL (+ PostGIS) | `pg` | `pg` | `^8.23.1` |
+| Redshift | `redshift` | `pg` | `^8.23.1` |
+| MySQL | `mysql2` | `mysql2` | `^3.24.6` |
+| SQL Server | `mssql` | `tedious` | `^20.4.3` |
+| Oracle | `oracledb` | `oracledb` | `^26.0.0` |
+| SQLite | `sqlite3` | none: installed with `service-engine` | `5.1.7` |
+
+- **Oracle needs no Oracle Instant Client.** `oracledb` runs in thin mode, a pure JavaScript driver.
+- **Missing driver:** if the driver for your `client` isn't installed, knex fails at startup with `Cannot find module '<driver>'`.
+- **[Prebuilt Docker container](#quick-start_prebuilt-docker-container):** the image comes with every driver installed.
+
+Create a knex instance for your database and pass it to `ignite()`:
+
+```js
+const knex = require("knex");
+const { ignite } = require("service-engine");
+
+const db = knex({
+  client: "pg",
+  connection: { host: "localhost", port: 5432, user: "postgres", password: "secret", database: "app" },
+});
+
+const metadata = { appShortName: "my-app", title: "My App" };
+
+ignite({ db, metadata }).then(({ App, logger }) => {
+  App.listen(8080, () => logger.info("listening on 8080"));
+});
+```
+
+- **Root routes:** `/healthz`, `/readyz`, `/openapi`, `/schema`, `/proto` and `/resources` are served at the root.
+- **Resource routes** are under `/<appShortName>`, for example `GET /my-app/service/public_users`.
+- **GraphQL** is at `/<appShortName>/graphql/`. The trailing slash is required.
+- **`serviceVersion`** in `/healthz` comes from the `APP_VERSION` environment variable, or from `npm_package_version` when started with `npm start`. Without either it reports the placeholder `99.98.976`.
+
+[Application Configurations](#application-configurations) covers every other `ignite()` option.
 
 # <a id="overview"></a>Overview
 
@@ -148,7 +261,7 @@ This feature works by identifying any fields of a geometric type (as reported in
 Additionally, any fields of this type are published as GeoJSON (after being transformed from WKT).
 
 Current support for spatial search functions include:
-- Radius ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html))
+- Radius ([ST_DWithin](https://postgis.net/docs/ST_DWithin.html) on `geography`): `field.geo_radius=long,lat,meters`, distance in meters
 - Bounding Box ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html) & [ST_MakeEnvelope](http://www.postgis.net/docs/ST_MakeEnvelope.html))
 - Custom Polygon ([ST_Intersects](https://postgis.net/docs/ST_Intersects.html) & [ST_GeomFromText](http://www.postgis.net/docs/ST_GeomFromText.html))
 
@@ -192,7 +305,7 @@ Standardized API Requests are comprised of (among other things) a `payload` & `c
 		"limit": 30,
 		"orderBy": "handle,name_last:desc",
 		"fields": "id,handle,email,name_first",
-		"seperator": "|"
+		"separator": "|"
 	},
 }
 ```
@@ -232,9 +345,9 @@ offset 120
 
 ##### [Video Overview](https://youtu.be/698lXrclFIs)
 
-The example above uses three **operators** (`equal`, `in`, `like`), this Framework supports sixteen `operators`. The table below details each supported **operator**, how it's implemented in `REST`, if it will support multiple seperated values and if the operator has a fixed number of arguments.
+The example above uses three **operators** (`equal`, `in`, `like`), this Framework supports sixteen `operators`. The table below details each supported **operator**, how it's implemented in `REST`, if it will support multiple separated values and if the operator has a fixed number of arguments.
 
-|field.**`operator`**|sql operator|multiple seperated args|# of args|
+|field.**`operator`**|sql operator|multiple separated args|# of args|
 |---|:-:|:-:|:-:|
 |field|= (default)|false||
 |field.`equal`|=|false||
@@ -270,10 +383,10 @@ Below are all the supported `context` keys available for use within a query:
 |key|description|
 |---|:--|
 |fields|fields to return from the SQL query|
-|seperator|seperator used to seperator values submitted in request (default is `","`|
-|orderBy|fields to order results by. can accept multiple values seperated by `","`. Format: `field:desc` (`:asc` is default so you can omit)|
-|page|Pagination Page|
-|limit|Pagination Limit| (set for service in .env)
+|separator|character used to separate multiple values submitted in a request (default is `","`)|
+|orderBy|fields to order results by. can accept multiple values separated by `","`. Format: `field:desc` (`:asc` is default so you can omit)|
+|page|Pagination page: a whole number of 1 or more (default 1)|
+|limit|Pagination limit: a whole number of 1 or more (default and maximum: `paginationLimit`; larger values are capped)|
 |distinct|used to select distict records from a resultset. (any truthy value is respected)|
 |notWhere|used to determine if knex uses `WHERE` or `NOT WHERE` when applying filters. **NOT IMPLEMENTED**|
 |statementContext|used to determine how filters should be applied together (AND, OR, and NOT operators) **NOT IMPLEMENTED**|
@@ -305,6 +418,18 @@ Each call (`REST`, `GraphQL` or `gRPC`) ends up building a SQL query that in mos
 |---|---|---|---|
 |`x-get-sql`|truthy|`x-sql`|SQL built by service|
 
+Rendering a query to text costs CPU, so the service does it only when the SQL is requested:
+
+| Interface | How to request it |
+|---|---|
+| REST | the `x-get-sql` header, or any `/debug/` request (whose body includes it as `sqlString`) |
+| GraphQL | select the `sql` field |
+| gRPC | not available |
+
+When it's requested, the `resource_response` log line includes the same SQL; otherwise that log line omits it.
+
+A header value must be plain ASCII to arrive intact. When the SQL contains other characters (for example `handle = '日'`), `x-sql` carries it percent-encoded, and the response adds `x-sql-encoding: uri-component`; decode it with `decodeURIComponent`. ASCII SQL is sent as is, without that header.
+
 
 ### <a id="key-concepts-interfaces_query-metadata_search-counts"></a>Search Counts
 
@@ -332,7 +457,7 @@ http://localhost:8080/sample-app-name/debug/${schema}_${table}/?|orderBy=uuid:de
 
 # service call for example given above in
 # Standardized Query = Payload + Context
-http://localhost:8080/sample-app-name/service/${schema}_${table}/?occupation=engineer&state.in=NJ|PA&handle.like=sudo%&|page=5&|limit=3&|orderBy=handle,name_last:desc&|fields=id,handle,email,name_first&|seperator=|
+http://localhost:8080/sample-app-name/service/${schema}_${table}/?occupation=engineer&state.in=NJ|PA&handle.like=sudo%&|page=5&|limit=3&|orderBy=handle,name_last:desc&|fields=id,handle,email,name_first&|separator=|
 ```
 
 # <a id="application-considerations"></a>Application Considerations
@@ -342,7 +467,7 @@ The service _should_ work out-of-the-box with minimal configuration. There are h
 ## <a id="application-considerations_unsupported-characters-in-graphql"></a>Unsupported Characters in GraphQL
 All schema names, resource names and field names must adhear to GraphQL SDL -- which limits supported characters to a very small subset of ascii chars (`[a-zA-Z0-9-]`). It iss possible your db uses unsupported characters and any differences will need to be resolved before you can get this service to run.
 
-Either update the field names or use the permissions to prohibit publication of resources (as setting a permission to `.none()` prohibits the addition of the resource into the GraphQL schema).
+Either update the names, or keep the resource out of the service with `permit().none()`: a resource with no permitted operation is not published anywhere (GraphQL, gRPC, OpenAPI, listings), so its names are not checked. Resources used by a `complexResources` entry are always checked.
 
 ## <a id="application-considerations_db-permissions"></a>DB Permissions
 
@@ -362,53 +487,43 @@ Postgres does and it's the recommended engine for new projects implemented this 
 
 Resources provisioned in this application are based upon the tables, views and materialized views -- and the fields and respective data types they contain -- reported on a **`dbSurveyQuery`**.
 
-While this application currently supports three popular database engines -- the **`dbSurveyQuery`** and various Data Type mappings are based upon recent full versions of the engine.
+While this application currently supports six database engines -- the **`dbSurveyQuery`** and various Data Type mappings are based upon recent full versions of the engine.
 
-What this means practically is that the application may work on lower versions, the DB data types supported in the application may differ between versions. It's also possible (although not expected) that the **`dbSurveyQuery`** itself would not work for all versions. Anyone noticing an issue is encoraged to open an [issue]() and roll up their sleeves to take the first swing at proposing a resolution.
+What this means practically is that the application may work on lower versions, the DB data types supported in the application may differ between versions. It's also possible (although not expected) that the **`dbSurveyQuery`** itself would not work for all versions. Anyone noticing an issue is encoraged to open an [issue](https://github.com/sudowing/service-engine/issues) and roll up their sleeves to take the first swing at proposing a resolution.
 
-In time -- its possible that version specific DB Engine support will be provided. But for now the DB Engines supported (including the version used for map development) are outlined below.
+In time -- its possible that version specific DB Engine support will be provided. But for now the DB Engines supported (including the version used for map development) are outlined below. Each dialect lives in a single file under [`src/dialects/`](./src/dialects/); the integration suite runs against every one of them (see [Testing every dialect](#testing-every-dialect)).
 
 ### <a id="application-considerations_postgre-sql-version-12"></a>PostgreSQL (Version 12)
-- [DB Survey Query](./src/dialects/mysql.ts#L239)
-- [Data Types](https://www.postgresql.org/docs/12/datatype.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/mysql.ts#L7)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/mysql.ts#L84)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/mysql.ts#L161)
+- [DB Survey Query, Data Type maps](./src/dialects/postgres.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://www.postgresql.org/docs/current/datatype.html)
+- Verified with: PostgreSQL 17.5 with PostGIS 3.5
 
 ### <a id="application-considerations_my-sql-version-8"></a>MySQL (Version 8)
-- [DB Survey Query](./src/dialects/postgres.ts#L469)
-- [Data Types](https://dev.mysql.com/doc/refman/8.0/en/data-types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/postgres.ts#L41)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/postgres.ts#L191)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/postgres.ts#L330)
+- [DB Survey Query, Data Type maps](./src/dialects/mysql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://dev.mysql.com/doc/refman/8.4/en/data-types.html)
+- Verified with: MySQL 8.4 (`mysql2` client)
 
 ### <a id="application-considerations_sq-lite-version-3"></a>SQLite (Version 3)
-- [DB Survey Query](./src/dialects/sqlite3.ts#L154)
+- [DB Survey Query, Data Type maps](./src/dialects/sqlite3.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://www.sqlite.org/datatype3.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/sqlite3.ts#L7)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/sqlite3.ts#L55)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/sqlite3.ts#L104)
+- Verified with: SQLite 3.44 (`sqlite3` 5.1.7)
+- Views: SQLite reports no type for a view's expression columns (`count(id) as n`). Filter values for those columns are compared as numbers when they are plain numbers (`2`, `-1`, `2.5`) and as text otherwise (`007`, `abc`), so `n.gte=2` works. Untyped columns in tables stay text.
 
 ### <a id="application-considerations_mssql"></a>MSSQL [SQL-Server]
-- [DB Survey Query](./src/dialects/mssql.ts#L180)
-- [Data Types](https://docs.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql?view=sql-server-ver15)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/mssql.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/mssql.ts#L64)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/mssql.ts#L122)
+- [DB Survey Query, Data Type maps](./src/dialects/mssql.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql)
+- Verified with: SQL Server 2022 (`tedious` client)
+- Paging: SQL Server only accepts an offset with an `ORDER BY`. When a page past the first is requested without `orderBy`, the service orders by the primary key, or, when there is no key (or for `distinct` and complex-resource queries, where only selected columns can be used), by the first selected column. Send `orderBy` for an order you control.
 
 ### <a id="application-considerations_redshift"></a>RedShift
-- [DB Survey Query](./src/dialects/redshift.ts#L127)
+- [DB Survey Query, Data Type maps](./src/dialects/redshift.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
 - [Data Types](https://docs.aws.amazon.com/redshift/latest/dg/c_Supported_data_types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/redshift.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/redshift.ts#L46)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/redshift.ts#L86)
+- Verified with: the dialect's survey query and type maps against PostgreSQL 17.5 (no local Redshift exists)
 
 ### <a id="application-considerations_oracle"></a>Oracle
-- [DB Survey Query](./src/dialects/oracle.ts#L127)
-- [Data Types](https://docs.aws.amazon.com/oracle/latest/dg/c_Supported_data_types.html)
-- Map: [DB Data Type -> JOI Validation](./src/dialects/oracle.ts#L6)
-- Map: [DB Data Type -> GraphQL Schema](./src/dialects/oracle.ts#L16)
-- Map: [DB Data Type -> gRPC Proto Scalar](./src/dialects/oracle.ts#L26)
+- [DB Survey Query, Data Type maps](./src/dialects/oracle.ts): `dialect()` (survey & version queries), `joiBase` (DB Data Type -> JOI Validation), `toSchemaScalar` (-> GraphQL Schema), `toProtoScalar` (-> gRPC Proto Scalar)
+- [Data Types](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlqr/Data-Types.html)
+- Verified with: Oracle Database Free 23 (`oracledb` thin mode)
 - Note: Not all Oracle DB types are supported by the `oracledb` npm drivers (example: BFILE). This is an issue until knex extends `fetchAsString` to support these types. In the meantime, the app will run, but you should simply omit these fields from a response using the `|fields` context.
 
 # <a id="application-configurations"></a>Application Configurations
@@ -416,6 +531,20 @@ In time -- its possible that version specific DB Engine support will be provided
 ## <a id="application-configurations_default-page-limit"></a>Default & Max Page Limit
 
 The page limitation used as the default and max for any request to the server.
+
+A request's `page` and `limit` must be whole numbers of 1 or more, on REST, GraphQL and gRPC alike. A `limit` above `paginationLimit` is capped at it. Anything else is rejected with a 400 (`context_errors`), GraphQL `BAD_USER_INPUT` or gRPC `INVALID_ARGUMENT`: zero, a negative number, a fraction or text. The error body names the rule, the value received and the cap:
+
+```json
+{
+  "errorType": "context_errors",
+  "error": [
+    {
+      "field": "limit",
+      "error": "'limit' must be a whole number of 1 or more (received \"-1\"). Values above 250 are capped at 250."
+    }
+  ]
+}
+```
 
 ```
   const { App, logger, grpcService } = await ignite({
@@ -495,6 +624,22 @@ const { App, logger, grpcService } = await ignite({
 });
 ```
 
+**Middleware applies to searches only, by design.** It exists to append conditions that the data and API teams know how to derive, but that the teams calling the service don't know about: typically a partition key derived from other filters, or a default bounding box from a point and zoom level. It runs for searches on REST, GraphQL and gRPC, including the search behind a complex resource, and its conditions apply to the search's count too.
+
+It does **not** run for:
+
+- **keyed operations:** read, update and delete by primary key (`/record` on REST; `Read*`, `Update*`, `Delete*` on GraphQL and gRPC). A primary key already identifies a single row;
+- **creates.**
+
+It receives only the search's filters, not the request, its headers or the caller's identity. Don't use it to isolate callers from each other: a keyed read of a known id doesn't pass through it. That belongs in the [gateway](#design-philosophy_auth-in-the-gateway).
+
+**List values differ by interface.** For multi-value operators (`in`, `not_in`, `range`, `not_range`, `geo_bbox`, `geo_radius`):
+
+- **REST** values are text joined by the separator (`{ "id.in": "1,2" }`).
+- **GraphQL and gRPC** values are arrays (`{ "id.in": [1, 2] }`), so an element that contains the separator is still one value.
+
+Middleware that only adds conditions doesn't need to care.
+
 ## <a id="application-configurations_examples-of-middleware-functionality"></a>Examples of Middleware Functionality
 ```sh
 # REST call to /public_accounts or
@@ -565,6 +710,8 @@ In the second example, there are both **groupings** and **aggregation functions*
 
 To solve this.... I intentionally create a view that exists only for reference here in this complex query configuration. This resource, referenced as *topResourceName*,  `public_i001_city_state_entity_provider_n` is/could be a view I created specifically for the purpose of use in this complex resource (schema: `public` & view: `i001_city_state_entity_provider_n`). I use the `i`+`#` prefix to identify DB objects that "are not real".
 
+##### **Permissions**: a complex resource only publishes search (its other operations would act on the top resource's table). Because it exposes the subresource's data, it is published only when the subresource is readable, unless the complex resource has its own permission entry, e.g. `resourcePermissions: { "public_i001_city_state_entity_provider_n:cms_providers": permit().read() }`, which publishes aggregates over a subresource that is itself hidden. Startup logs a warning for any complex resource held back by this rule.
+
 ##### **NOTE**: I know this is a bit clunky. I'll buy a beer for the person who comes up with something more elegant. But it works. And that's not nothing. :fire:
 
 ## <a id="application-configurations_redacted_fields"></a>Redacted Fields
@@ -572,6 +719,20 @@ To solve this.... I intentionally create a view that exists only for reference h
 In some situations, it may be useful to redact columns from database records -- while still maintaining the ability to support querying that dimension.
 
 This feature works best when paired with a middleware function that would to derive query conditions from a submitted query on the fly.
+
+A typical use is a **partition key**. The engineers who build against the service know the column exists, but it isn't advertised to everyone else:
+
+| | Redacted field |
+|---|---|
+| Returned in responses | **Never**, on REST, GraphQL or gRPC. Selecting it (`\|fields=id,partition_key`) answers 400, the same error as a column that doesn't exist. This includes the `RETURNING` columns of create and update. |
+| Published in OpenAPI, the GraphQL schema or the `.proto` | No |
+| Filter on it: `partition_key=abc`, `partition_key.in=a,b` | **Yes** |
+| Use it as a keyed-read condition: `/record?id=1&partition_key=abc` | **Yes** |
+| Order by it: `\|orderBy=partition_key` | **Yes** |
+| Set by middleware, as in the example below | **Yes** |
+| Written on create / update | **Yes** |
+
+Redaction hides a column from **output**; it is not access control. A caller who knows the name can still filter on it, so don't redact a column whose values must stay secret (a password hash, a token). Leave such a column out of the database view you publish instead.
 
 Below is an example of how to redact fields for a given db resource:
 
@@ -630,18 +791,103 @@ Removing user data is dangerous.
 
 If you give users features to delete records in bulk -- they'll misuse it. And if you give engineers permission to execute destructive operations in the DB -- they will use them.
 
-For permanently removing user records, I recommend do with via a boolean __active flag__.
+`DELETE` always removes records. To keep records instead, use features the service already has; they work with whatever column your schema uses (`active`, `is_deleted`, `deleted_at`, `status`, ...), per resource, on REST, GraphQL and gRPC:
 
-Even to support with GDPR or CCPA requirements, I'd not support deleting via this service, but instead, calling this service to flip flags and using an async worker to execute the purge.
+| Goal | How |
+|---|---|
+| Forbid permanent deletes on a resource | Leave `.delete()` out of its permission: `resourcePermissions: { public_users: permit().create().read().update() }` |
+| "Delete" a record | Update its flag: `PUT /<app>/service/public_users/record?id=1` with `{ "active": false }` (or `UpdatePublicUsers` / gRPC `UpdatePublicUsers`) |
+| Hide "deleted" records | A database view that filters them, published as its own resource (hides them from every operation). Or a [middleware](#application-configurations_middleware) that adds the condition (e.g. `active=true`): middleware applies to searches only, so a keyed read (`/record?id=…`) still returns a flagged record |
+| Purge them later | An async worker that removes flagged records (also the right place to satisfy GDPR / CCPA erasure) |
+
+##### **NOTE**: 1.x had an undocumented `ENABLE_HARD_DELETE=false` mode that flipped a hard-coded `active` column server-wide. It was removed in 2.0; setting it now stops the service at startup with instructions, so deletes can never silently become permanent.
+
+## <a id="application-recommendations_health-probes"></a>Health Probes: `/healthz` vs `/readyz`
+
+The service has two health endpoints because they answer different questions, and the platform reacts differently when each one fails:
+
+| Endpoint | Question | Checks the database? | On failure, the platform should... |
+|---|---|---|---|
+| [`/healthz`](#rest-endpoints_health_check) (liveness) | Is the process up? | **No** | restart the container |
+| [`/readyz`](#rest-endpoints_readiness_check) (readiness) | Can this instance serve traffic right now? | Yes, with a timeout | stop routing requests to it, and leave it running |
+
+**Don't point a restart policy at `/readyz`.** During a database outage every instance fails readiness at once. If that restarts containers, the whole service restarts in a loop, the restarts can't fix the database, and every pod reconnects at once when it recovers. Kept separate, instances stay up and out of rotation with warm pools, and return within a second of the database coming back.
+
+`/readyz` also stays `200` (status `degraded`) when the database is only slow or the connection pool is saturated, so a traffic spike can't take every instance out of rotation at the same time.
+
+| Platform | Liveness / restart | Readiness / routing |
+|---|---|---|
+| Kubernetes | `livenessProbe` → `/healthz` | `readinessProbe` → `/readyz`, or a `grpc` probe on the gRPC port |
+| Docker `HEALTHCHECK`, Swarm | `/healthz` (Swarm replaces unhealthy containers) | — |
+| Docker Compose `depends_on: condition: service_healthy` | — | `/readyz`, so dependents wait until the database answers |
+| AWS ECS container health check | `/healthz` (ECS replaces unhealthy tasks) | — |
+| AWS ALB / NLB target group | — | `/readyz` |
+
+The service image has `node` but not necessarily `curl`, so a Docker health check can use `fetch`:
+
+```dockerfile
+HEALTHCHECK --interval=10s --timeout=3s \
+  CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+```
+
+When something misbehaves behind a load balancer, the [`x-served-by`](#rest-endpoints_served_by) header (and `hostname` in both health bodies) names the instance that answered, so you can find its logs without guessing.
 
 #  <a id="rest-endpoints"></a>Key REST Endpoints
 
 ##### [Video Overview](https://youtu.be/sfmAO4pWC14)
 
-## <a id="rest-endpoints_health_check"></a>Health Check
+## <a id="rest-endpoints_health_check"></a>Health Check (liveness)
 **endpoint**: `/healthz`
 
-A health check route is available at this endpoint. The response provides metadata for the service and some information about the DB dialect that is powering the server.
+A health check route is available at this endpoint. The response provides metadata for the service, the `hostname` of the instance, and some information about the DB dialect that is powering the server. It answers 200 whenever the process is up and **never checks the database**, so use it as the liveness probe: restarting a container can't fix a database outage.
+
+## <a id="rest-endpoints_readiness_check"></a>Readiness Check
+**endpoint**: `/readyz`
+
+Answers whether this instance should receive traffic. It runs `select 1` with a timeout and reports the connection pool and the gRPC server:
+
+| `status` | HTTP | When |
+|---|---|---|
+| `ready` | 200 | everything answers |
+| `degraded` | 200 | the database is slower than `warnAfterMs`, or the pool is saturated. The instance stays in rotation, so a traffic spike can't take every instance out at once. |
+| `not_ready` | 503 | the database errors or doesn't answer within `timeoutMs`, or the gRPC server stopped |
+
+```json
+{
+  "status": "ready",
+  "hostname": "orders-api-7d9f8c6b5-x2k4p",
+  "serviceVersion": "2.0.0",
+  "timestamp": 1764255998123,
+  "uptimeMs": 86400512,
+  "checks": {
+    "database": { "status": "up", "latencyMs": 3, "dialect": "pg" },
+    "pool": { "status": "up", "used": 2, "free": 8, "pending": 0, "max": 10 },
+    "grpc": { "status": "up", "port": 50051 }
+  }
+}
+```
+
+A failing database check carries `error: { code, message }`, where `code` is one of `DB_UNREACHABLE`, `DB_TIMEOUT` or `POOL_SATURATED`. The message never contains hosts, users or database names; the full driver error is logged when readiness changes. Probes within `cacheMs` share one check.
+
+```js
+ignite({
+  db, metadata,
+  readiness: { timeoutMs: 2000, warnAfterMs: 500, cacheMs: 1000 }, // defaults
+})
+```
+
+The gRPC port also serves the standard health service, `grpc.health.v1.Health` (`Check` and `Watch`), backed by the same check: `ready` and `degraded` answer `SERVING`, `not_ready` answers `NOT_SERVING`. The service names are `""` (the whole server) and `service.<AppShortName>`.
+
+```yaml
+# Kubernetes
+livenessProbe:  { httpGet: { path: /healthz, port: 8080 } }
+readinessProbe: { httpGet: { path: /readyz, port: 8080 } }
+# or, for gRPC: readinessProbe: { grpc: { port: 50051 } }
+```
+
+## <a id="rest-endpoints_served_by"></a>`x-served-by` header
+
+Every HTTP response, error responses included, carries `x-served-by: <hostname>`, and every gRPC response carries the same key as initial metadata. In Kubernetes the hostname is the pod name, in Docker the container id, so any response tells you which instance served it. On a public API this reveals internal instance names; turn it off with `ignite({ servedByHeader: false })`.
 
 ## <a id="rest-endpoints_open_api_3"></a>OpenAPI 3
 **endpoint**: `/openapi`
@@ -670,24 +916,43 @@ The resources above were used repeatedly during development to get an idea of th
 
 ## <a id="development-notes_node-versions"></a>Node Version
 
-These are the versions of Node & NPM used to build the most recent versions of this package.
+This package supports active Node.js LTS releases (`engines.node` is `>=24`). Development uses the current Active LTS, pinned in [`.nvmrc`](./.nvmrc):
 
 ```sh
-# node version
-node -v
-v14.17.3
-
-# npm version
-npm -v
-7.20.2
+nvm use   # node 26 (LTS "Lithium")
+npm ci
 ```
 
-## <a id="development-notes_npm-peer-dependencies-issue"></a>NPM Peer Dependencies Issue
+The published build is CommonJS. A few dependencies are ESM-only and are loaded through Node's built-in `require(esm)` support, which is why Node 24+ is required.
+
+## <a id="development-notes_scripts"></a>Scripts
 
 ```sh
-# knex has a sqlite v4 dependency. We are using v5
-npm i --legacy-peer-deps
+npm run lint          # prettier --check + eslint
+npm run lint:fix      # prettier --write + eslint --fix
+npm run typecheck     # tsc --noEmit (includes tests)
+npm test              # mocha + tsx: unit tests and the sqlite integration suite
+npm run test:dialects # same, plus the integration suite on every dialect (see below)
+npm run test:coverage # c8 coverage of the tsc-compiled tests; fails below 90%
+npm run build         # tsc -> ./lib (tests excluded)
+npm run bake          # lint:fix, typecheck, test, build
 ```
+
+`src/tests/integration.spec.ts` boots `ignite()` against a seeded database and exercises the REST, GraphQL & gRPC interfaces end to end. `src/tests/database.spec.ts` pins the SQL generated for each supported dialect (including the PostGIS geo operations) and `src/tests/dialects.spec.ts` pins every database type mapping, so neither needs a running database.
+
+### Testing every dialect
+
+sqlite3 always runs. Postgres (with PostGIS), Redshift, MySQL, SQL Server and Oracle run against local containers:
+
+```sh
+npm run db:up            # start + prepare (macOS, Linux or Windows)
+npm run test:dialects    # or SE_TEST_DIALECTS=pg,mysql2 npm test
+npm run db:down          # remove the containers (db:status lists them)
+```
+
+`db:up` uses Apple's `container` runtime (`brew install container`, macOS 26+), Docker or Podman, whichever it finds first (macOS: container, docker, podman; Linux and Windows: docker, podman); set `CONTAINER_CLI` to choose. Postgres/PostGIS and SQL Server publish amd64 images only: Apple silicon runs them through Rosetta and Docker/Podman through their amd64 emulation (on arm64 Linux this needs qemu/binfmt). `node scripts/test-databases.mjs up --dry-run` prints the exact commands. Re-running `db:up` restarts stopped containers and waits until every database answers a query.
+
+There is no local Redshift; the Redshift dialect (its `pg_catalog` survey query and knex's redshift compiler) is exercised against Postgres. Connections can be pointed elsewhere with `SE_TEST_<DIALECT>_HOST|PORT|USER|PASSWORD|DATABASE` (see `src/tests/fixtures/databases.ts`).
 
 ## <a id="development-notes_npm-link"></a>NPM Link
 
@@ -772,6 +1037,41 @@ Videos have been produced covering the following topics related to setup & Featu
 - [GraphQL Playground and Geoqueries](https://youtu.be/8y5BMjHVRUA)
 - [gRPC Service (CRUD & Geoqueries)](https://youtu.be/HFzwwLIqrfQ)
 - [DB Schema Migrations](https://youtu.be/84D8_--K5cs)
+
+# <a id="upgrading-to-2-0"></a>Upgrading to 2.0
+
+`ignite()`, `initPostProcessing`, `permit`, `genNextMigrationName` and `modularMigration` take the same arguments as in 1.x, and REST URLs, GraphQL operations and gRPC services are unchanged. Breaking changes:
+
+| Change | What to do |
+|---|---|
+| **Node.js >= 24** is required. | Upgrade Node (26 is the current LTS). |
+| **PostGIS radius search measures meters.** 1.x searched about 1/10 of the requested distance. | Pass the real distance; remove any multiplier added to compensate. |
+| **GraphQL error messages and codes.** Invalid requests: `"Bad request: <errorType>"` (code `BAD_USER_INPUT`). Database / server faults: `"Internal server error"` with code `INTERNAL_SERVER_ERROR` (was `BAD_USER_INPUT`). | Match on `extensions.code` or `extensions.detail.errorType`, not message text. |
+| **gRPC status codes.** `INVALID_ARGUMENT`, `NOT_FOUND` or `INTERNAL` instead of always `UNKNOWN`. The `details` JSON is unchanged. | Replace checks for `UNKNOWN`. |
+| **Generated `.proto` uses `optional`** where it used `required` (invalid in proto3). Field numbers and the wire format are unchanged. | Regenerate stubs from `/proto` when convenient; existing clients keep working. |
+| **SQLite `boolean` columns are booleans** (OpenAPI `boolean`, GraphQL `Boolean`, proto `bool`) instead of numbers. Responses return `true`/`false` instead of `1`/`0`; values other than true/false (REST also takes `1`/`0`/`"1"`/`"0"`) are rejected. | Read booleans from SQLite responses; send `true`/`false` in GraphQL. gRPC clients on the old `.proto` keep working. |
+| **`ENABLE_HARD_DELETE=false` (soft delete) was removed.** `DELETE` always removes records; setting the variable to a false value makes `ignite()` reject with `StartupError` code `SOFT_DELETE_REMOVED`. | Unset it. To keep records, remove delete permission for the resource and flag records with an update (see [Soft Delete](#application-recommendations_soft-delete)). |
+| **Resources without a permitted operation are not published at all**: no GraphQL types, proto messages, OpenAPI entries or `/resources` / `/db_resources` listings. | Nothing, unless generated client code referenced types of resources it could never call. |
+| **Complex resources publish search only**, and only when their subresource is readable, unless they have their own permission entry. | Complex resources over a hidden subresource: add `resourcePermissions: { "<top>:<sub>": permit().read() }` (startup logs a warning naming each one). Create / read / update / delete on a complex resource go to the top resource itself. |
+| **Views and materialized views are read-only** unless they have their own permission entry. 1.x hid their writes in OpenAPI only. | To write through an updatable view (e.g. Postgres), grant it explicitly: `resourcePermissions: { "public_my_view": permit().crud() }`. |
+| **Updating a row that doesn't exist reports it** (SQLite, MySQL, Oracle). REST answers `404` (was `204`) and GraphQL `{ success: false }` (was `{ success: true }`), matching Postgres and SQL Server and gRPC. | Treat 404 / `success: false` on update as "no such record". |
+| **Postgres `bigint` is a GraphQL `String`** (was `Float`), as it already was on REST, gRPC, SQL Server and Redshift; `int4range` / `int8range` too. As `Float`, a `bigint` past 2^53 came back wrong (`9007199254740993` as `…992`), and reading, updating or deleting by a `bigint` key always failed (the key arrived as a number; the column validates as text). | Send and read `bigint` values as strings in GraphQL (`id: "42"`); regenerate typed GraphQL clients. |
+| **gRPC JSON columns are `google.protobuf.Value`** (Postgres `json` / `jsonb` / `jsonpath`, MySQL `json`) instead of `google.protobuf.Struct`. A Struct can only hold an object, so arrays and scalars were mangled (`[1,2]` arrived as `{"0":1,"1":2}`) or lost (`5` arrived as `{}`). Input messages still take JSON as a string; geometry columns stay `Struct`. | Regenerate gRPC stubs from `/proto`; read JSON columns as a `Value` (an object arrives as `struct_value`). |
+| **Middleware sees GraphQL / gRPC list values as arrays.** `in`, `range`, `geo_*` values from GraphQL and gRPC reach `resourceSearchMiddleware` as arrays (`{ "id.in": [1, 2] }`), not as text joined with the separator. Joining and re-splitting turned an element containing the separator into two values. REST is unchanged. | Middleware that reads list values from GraphQL / gRPC: handle arrays. |
+| **Ambiguous or empty query values are rejected (400).** Before, each of these silently did something else:<br>• a filter repeated with a single-value operator (`handle=a&handle=b`) searched for the text `'a,b'`;<br>• a repeated `\|page`, `\|limit`, `\|separator` or `\|distinct` was taken as a list;<br>• an `orderBy` direction other than `asc` / `desc` sorted ascending;<br>• an empty number (`id=`) and an empty list item (`id.in=1,,2`, a GraphQL range missing a bound) searched for `0`.<br>A repeated `\|fields` / `\|orderBy` combines into one list, and `uppercase DESC` now works. | Send one value per single-value filter (or use `.in`), `asc` / `desc`, and no empty values. |
+| **`page` and `limit` are validated.** They must be whole numbers of 1 or more; anything else is a 400 / `BAD_USER_INPUT` / `INVALID_ARGUMENT` whose message explains the rule. 1.x quietly used the defaults for `0` and text. A negative `limit` bypassed `paginationLimit` (SQLite returned every row; other databases failed with a 500), a negative `page` failed with a 500 (and over gRPC ended the process), and a fractional `page` returned half a page. A `limit` above the maximum is still capped. | Send whole numbers of 1 or more, or leave the keys out to get the defaults. |
+| **Redacted fields can't be selected.** 1.x returned a redacted column to `\|fields=id,secret` (and in `RETURNING` columns), although redaction is meant to keep it out of every response. This now answers 400, the same error as an unknown column. Filtering, read conditions and `orderBy` on redacted columns are unchanged. | Nothing, unless a client read a redacted column through `\|fields`; if it must be readable, remove it from `redactedFields`. |
+| **Startup failures reject `ignite()`** with a `StartupError` (`code`, `detail`) instead of calling `process.exit(1)`. Unhandled, the process still exits with code 1. `ignite()` resolves once the gRPC port is bound. | Optional: `catch` the `StartupError` to report or shut down cleanly. |
+
+Also in 2.0: bugs that made some requests fail are fixed (see the [CHANGELOG](./CHANGELOG.md)), and the `separator` context option is spelled correctly everywhere (`seperator` still works).
+
+New in 2.0, with nothing to change on upgrade:
+
+- **A readiness check, [`/readyz`](#rest-endpoints_readiness_check).** It checks the database, the pool and gRPC, and the gRPC port serves the standard `grpc.health.v1` service.
+- **`/healthz` stays the liveness check.** It's unchanged apart from a new `hostname` field.
+- **An `x-served-by: <hostname>` header on every response.**
+
+See [Health Probes](#application-recommendations_health-probes) for which one to use where.
 
 #  <a id="versioning"></a>Versioning
 

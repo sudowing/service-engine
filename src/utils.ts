@@ -1,8 +1,14 @@
-import { Buffer } from "buffer";
+import { Buffer } from "node:buffer";
 
 import * as fs from "fs";
 import * as path from "path";
 
+import {
+  GraphQLIncludeDirective,
+  GraphQLSkipDirective,
+  Kind,
+  getDirectiveValues,
+} from "graphql";
 import * as Joi from "joi";
 import { pascalCase, snakeCase } from "change-case";
 import { cloneDeep } from "lodash";
@@ -12,7 +18,7 @@ import * as cnst from "./const";
 import * as ts from "./interfaces";
 
 /**
- * @description reducer that seperates fulfilled promises from those rejected. Used in places with Promise.AllSettled is implemented on async validators to quickly check for failures.
+ * @description reducer that separates fulfilled promises from those rejected. Used in places with Promise.AllSettled is implemented on async validators to quickly check for failures.
  * @param {*} accum
  * @param {*} { status, value, reason }
  * @returns
@@ -27,7 +33,7 @@ const transformSettledValidation = (accum, { status, value, reason }) => {
 };
 
 /**
- * @description reduces settled array of validators to seperate valid values from errors
+ * @description reduces settled array of validators to separate valid values from errors
  * @param {*} settledPromises
  */
 const reduceSettledAsyncValidation = (settledPromises) =>
@@ -48,7 +54,8 @@ export const castString = (arg) => String(arg);
  * @returns
  */
 export const castNumber = (arg) => {
-  const n = Number(arg);
+  // an empty value is not 0 (`id=` used to search for id 0)
+  const n = typeof arg === "string" && arg.trim() === "" ? NaN : Number(arg);
   return !Number.isNaN(n)
     ? n
     : `number conversion failed to provide meaningful value (${arg} = NaN)`;
@@ -106,67 +113,46 @@ export const modifyValidator = (
   validator: Joi.Schema,
   operation: string = "original"
 ): Joi.Schema => {
-  const newValidator = cloneDeep(validator);
+  const newValidator: any = cloneDeep(validator);
+  const byKey = newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY];
+  const has = (schema, symbol) => !!schema._invalids?.has(symbol);
+  const require = (schema) => {
+    schema._flags = schema._flags
+      ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
+      : cnst.REQUIRED_FLAG;
+  };
 
-  newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].forEach(
-    ({ schema, id }) => {
-      if (operation === cnst.CREATE) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_CREATE_DISABLED)
-        ) {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_CREATE_REQUIRED)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-      } else if (operation === cnst.UPDATE) {
-        // required all pk fields for update
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-
-        // blacklist immutable fields (future feature to set via config)
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UPDATE_DISABLED)
-        ) {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-      } else if (operation === cnst.READ) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        }
-      } else if (operation === cnst.DELETE) {
-        if (
-          schema._invalids &&
-          schema._invalids.has(cnst.SYMBOL_UNIQUE_KEY_COMPONENT)
-        ) {
-          schema._flags = schema._flags
-            ? { ...schema._flags, ...cnst.REQUIRED_FLAG }
-            : cnst.REQUIRED_FLAG;
-        } else {
-          newValidator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].delete(id);
-        }
-      }
+  const removed: string[] = [];
+  byKey.forEach(({ schema, id }) => {
+    if (operation === cnst.CREATE) {
+      if (has(schema, cnst.SYMBOL_CREATE_DISABLED)) removed.push(id);
+      if (has(schema, cnst.SYMBOL_CREATE_REQUIRED)) require(schema);
+    } else if (operation === cnst.UPDATE) {
+      // required all pk fields for update
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+      // blacklist immutable fields (future feature to set via config)
+      if (has(schema, cnst.SYMBOL_UPDATE_DISABLED)) removed.push(id);
+    } else if (operation === cnst.READ) {
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+    } else if (operation === cnst.DELETE) {
+      if (has(schema, cnst.SYMBOL_UNIQUE_KEY_COMPONENT)) require(schema);
+      else removed.push(id);
     }
-  );
-  return newValidator;
+  });
+
+  // Joi keeps an object's keys in two places and validates from
+  // `$_terms.keys`: deleting only from `_ids._byKey` (as 1.x did) left the
+  // "removed" field accepted (P25). Both are pruned.
+  if (removed.length) {
+    newValidator.$_terms.keys = newValidator.$_terms.keys.filter(
+      ({ key }) => !removed.includes(key)
+    );
+    removed.forEach((id) => byKey.delete(id));
+  }
+
+  // delete uses only the key; other fields have always been accepted and
+  // ignored (REST DELETE may carry a body), so they stay accepted
+  return operation === cnst.DELETE ? newValidator.unknown(true) : newValidator;
 };
 
 export const validate = {
@@ -290,8 +276,8 @@ export const generateSearchQueryError = ({
   error
     ? errorMessageInvalidValue(field, error)
     : !type
-    ? `'${field}' is not a supported property on this resource`
-    : `'${operation}' operation not supported`;
+      ? `'${field}' is not a supported property on this resource`
+      : `'${operation}' operation not supported`;
 
 /**
  * @description Fn that generates verbose error message string when specific number of args not used with a given operation. Only a few operations have specific arg lengths.
@@ -324,7 +310,7 @@ export const validArgsforOperation = (
     : true;
 
 /**
- * @description Some operations on GET queries support operations via `field.operation`. A subset of these operations support multiple values seperated by commas. This `SUPPORTED_OPERATIONS` object holds a map with keys that represent all supported operations and values that define the support for multiple values. `undefined` responses to this function only occur of the operation isn't supported on the field at all.
+ * @description Some operations on GET queries support operations via `field.operation`. A subset of these operations support multiple values separated by commas. This `SUPPORTED_OPERATIONS` object holds a map with keys that represent all supported operations and values that define the support for multiple values. `undefined` responses to this function only occur of the operation isn't supported on the field at all.
  * @param {string} operation
  * @returns {(boolean)}
  */
@@ -360,18 +346,27 @@ export const parseFieldAndOperation = (key: string): ts.IFieldAndOperation => {
  */
 export const contextTransformer = (attribute, input) => {
   switch (attribute) {
-    case cnst.SEPERATOR:
+    case cnst.SEPARATOR:
+    case cnst.SEPERATOR: // legacy spelling
       return input.toString();
+    // a repeated REST key (`|fields=a&|fields=b`) arrives as an array: lists
+    // combine
     case cnst.FIELDS:
-      return input.split(cnst.COMMA);
+      return [input].flat().join(cnst.COMMA).split(cnst.COMMA);
     case cnst.ORDERBY:
-      return input.split(cnst.COMMA).map((fieldAndDirection) => {
-        const [column, direction] = fieldAndDirection.split(cnst.COLON);
-        return {
-          column,
-          order: direction && cnst.DESC === direction ? direction : cnst.ASC,
-        };
-      });
+      return [input]
+        .flat()
+        .join(cnst.COMMA)
+        .split(cnst.COMMA)
+        .map((fieldAndDirection) => {
+          const [column, direction] = fieldAndDirection.split(cnst.COLON);
+          // `desc` / `DESC`; anything but asc / desc is rejected by the
+          // context parser (it used to sort ascending silently)
+          return {
+            column,
+            order: direction ? direction.toLowerCase() : cnst.ASC,
+          };
+        });
     case cnst.DISTINCT:
       return !!castBoolean(input);
     case cnst.PAGE:
@@ -385,7 +380,7 @@ export const contextTransformer = (attribute, input) => {
 };
 
 /**
- * @description The Heart of the entire system. This Fn takes in a JOI validator and a query object (`ctx.request.query`) and submits both for processing. Search interfaces, fields & operations, are derived from the JOI validators, values from query object are typecasted to data types (if possible) using the types of each field from the JOI validator. Some query operations support multiple values seperated by commas, and this value parsing to arrays is also done here. The `context` object returned is used to build the query -- but is more superficial than the `components` which are used within the `where` part of the query. Any errors with a give query against a validator produces an array of errors, so the request can be stopped before submitting to database.
+ * @description The Heart of the entire system. This Fn takes in a JOI validator and a query object (`ctx.request.query`) and submits both for processing. Search interfaces, fields & operations, are derived from the JOI validators, values from query object are typecasted to data types (if possible) using the types of each field from the JOI validator. Some query operations support multiple values separated by commas, and this value parsing to arrays is also done here. The `context` object returned is used to build the query -- but is more superficial than the `components` which are used within the `where` part of the query. Any errors with a give query against a validator produces an array of errors, so the request can be stopped before submitting to database.
  * @param {Joi.Schema} validator
  * @param {ts.IParamsSearchQueryParser} query
  * @returns {Promise<ts.ISearchQueryResponse>}
@@ -398,11 +393,11 @@ export const searchQueryParser = async (
   validator: Joi.Schema,
   query: ts.IParamsSearchQueryParser,
   apiType: string,
-  seperator?: string
+  separator?: string
 ): Promise<ts.ISearchQueryResponse> => {
   const errors = [];
   const components = [];
-  const sep = seperator || cnst.SEARCH_QUERY_CONTEXT.seperator;
+  const sep = separator || cnst.SEARCH_QUERY_CONTEXT.separator;
 
   // TODO: // make a pure fn. maybe curry to inject the dependencies and return the mutated thing
   const parseSearchQueryEntry = async ([key, rawValue]) => {
@@ -413,8 +408,46 @@ export const searchQueryParser = async (
     const record = { field, rawValue, operation, type };
     const typecast: any = typecastFn(type);
 
+    // geo operators need a geometry column (they used to crash with a 500)
+    if (
+      schema &&
+      operation.startsWith("geo_") &&
+      !schema._invalids?.has(cnst.SYMBOL_GEOQUERY)
+    ) {
+      errors.push({
+        field,
+        error: `'${operation}' operation not supported on '${field}' (not a geometry column)`,
+      });
+      return;
+    }
+
+    // null / not_null take no value
+    if (schema && (operation === cnst.NULL || operation === cnst.NOT_NULL)) {
+      components.push({ ...record, value: undefined });
+      return;
+    }
+
     if (schema && supportMultipleValues(operation)) {
-      const values = rawValue.split(sep).map(typecast);
+      // typed arrays (GraphQL / gRPC) are already a list; text (REST) is
+      // split on the separator
+      const items: any[] = Array.isArray(rawValue)
+        ? rawValue
+        : String(rawValue).split(sep);
+      // an empty item (`1,,2`, or a range missing a bound) used to become
+      // 0 for numbers and '' for strings
+      if (
+        items.some(
+          (item) =>
+            item === undefined || item === null || String(item).trim() === ""
+        )
+      ) {
+        errors.push({
+          field,
+          error: `'${field}': '${operation}' values can't be empty`,
+        });
+        return;
+      }
+      const values = items.map(typecast);
 
       if (!validArgsforOperation(operation, values))
         errors.push({ field, error: badArgsLengthError(operation, values) });
@@ -458,6 +491,26 @@ export const searchQueryParser = async (
 };
 
 /**
+ * @description The 400 message for an invalid `page` or `limit`: names the
+ * rule, the value received, and (for `limit`) the cap.
+ * @param {string} key `page` or `limit`
+ * @param {*} received the value as sent
+ * @param {number} [pageLimit]
+ * @returns {string}
+ */
+export const paginationError = (
+  key: string,
+  received: any,
+  pageLimit?: number
+): string =>
+  `'${key}' must be a whole number of 1 or more (received ${JSON.stringify(received)}). ` +
+  (key === cnst.LIMIT
+    ? pageLimit
+      ? `Values above ${pageLimit} are capped at ${pageLimit}.`
+      : "Values above the service's page limit are capped."
+    : "Pages start at 1.");
+
+/**
  * @description produces query context object. For REST calls, first parses query string to assemble base arguments. Then checks for things like return fields or ordering fields do not exist.
  * @param {Joi.Schema} validator
  * @param {ts.IParamsSearchQueryParser} query
@@ -467,34 +520,92 @@ export const searchQueryParser = async (
 export const queryContextParser = (
   validator: Joi.Schema,
   query: ts.IParamsSearchQueryParser,
-  apiType: string
+  apiType: string,
+  redactedFields: string[] = [],
+  pageLimit?: number
 ): ts.IQueryContextResponse => {
   const errors = [];
+  query = normalizeContextAliases(query);
+  // redacted fields are never rendered: `fields` can't select them. They
+  // remain queryable (filters, read conditions, `orderBy`); see README.
+  const hidden = new Set(redactedFields);
 
   const context: ts.ISearchQueryContext = {
     ...cnst.SEARCH_QUERY_CONTEXT,
   };
 
-  // support user provided seperators for fields that support multiple values
-  if (query[cnst.SEPERATOR]) {
-    context.seperator = query[cnst.SEPERATOR];
+  // support user provided separators for fields that support multiple values
+  if (query[cnst.SEPARATOR]) {
+    context.separator = query[cnst.SEPARATOR];
   }
 
   Object.entries(query).forEach(([key, rawValue]) => {
+    // a key sent without a value (`undefined` / `null`) is the same as absent
+    if (rawValue === undefined || rawValue === null) return;
     if (context.hasOwnProperty(key)) {
+      // a REST key sent twice arrives as an array: lists combine (above),
+      // single values are ambiguous
+      if (
+        apiType === "REST" &&
+        Array.isArray(rawValue) &&
+        key !== cnst.FIELDS &&
+        key !== cnst.ORDERBY
+      ) {
+        errors.push({
+          field: key,
+          error: `'${key}' was sent more than once; it takes a single value`,
+        });
+        return;
+      }
       let value: any = rawValue;
       if (apiType === "REST") {
         // NEED TO SKIP THIS FOR GRAPHQL & GRPC CALLS -- they'll send the arrays & types
         value = contextTransformer(key, rawValue);
       }
 
+      // pagination is strict: a whole number of 1 or more, on every
+      // interface. Anything else is a 400 that explains the rule (a negative
+      // limit used to bypass `paginationLimit`; a negative page threw while
+      // building the SQL). A limit above the maximum is capped, not rejected.
+      if (
+        (key === cnst.PAGE || key === cnst.LIMIT) &&
+        rawValue !== undefined &&
+        rawValue !== null
+      ) {
+        const number = typeof value === "number" ? value : Number(value);
+        if (Number.isInteger(number) && number >= 1) {
+          context[key] = number;
+        } else {
+          errors.push({
+            field: key,
+            error: paginationError(key, rawValue, pageLimit),
+          });
+        }
+        return;
+      }
+
       // add order by and fields values to set to ensure they're all part of the validator
       if (["fields", "orderBy"].includes(key)) {
         // orderBy value is an array of obects. need to map to get the field names
+        if (key === cnst.ORDERBY) {
+          const badDirections = value.filter(
+            ({ order }) => order !== cnst.ASC && order !== cnst.DESC
+          );
+          if (badDirections.length) {
+            errors.push({
+              field: key,
+              error: `'orderBy' direction must be 'asc' or 'desc' (received ${badDirections
+                .map(({ column, order }) => `'${column}:${order}'`)
+                .join(", ")})`,
+            });
+            return;
+          }
+        }
         const values =
           key === "fields" ? value : value.map(({ column }) => column);
         const unsupportedFields = values.filter(
           (field) =>
+            (key === "fields" && hidden.has(field)) ||
             !validator[cnst.UNDERSCORE_IDS][cnst.UNDERSCORE_BYKEY].get(field)
         );
         // if attempting to use unsupported fields in context -- add error objects
@@ -517,6 +628,7 @@ export const queryContextParser = (
 // this is to much dupe. can abstract and pass key.path to map
 
 /**
+ * @deprecated soft delete was removed in 2.0 (bug O15); always empty in practice, to be removed in 3.0
  * @description Accepts Validator Inspection Report as input and lists all softDeleteFields (designed to only support one)
  * @param {ts.IValidatorInspectorReport} report
  */
@@ -539,6 +651,11 @@ export const uniqueKeyComponents = (report: ts.IValidatorInspectorReport) =>
 
 /**
  * @description conversion of meters to units used in spatial queries
+ * @param {number} meters
+ */
+/**
+ * @deprecated produced degrees ~10x too small (bug O1); radius search now
+ * measures meters with PostGIS geography (see database.toSearchQuery).
  * @param {number} meters
  */
 export const metersToDecimalDegrees = (meters: number) => meters / cnst.DD_BASE;
@@ -581,7 +698,7 @@ export const validationExpander = (
         validator,
         query,
         apiType,
-        context && context.seperator ? context.seperator : undefined
+        context ? context.separator || context.seperator : undefined
       ),
   };
 
@@ -589,6 +706,31 @@ export const validationExpander = (
 };
 
 // need to remove context keys
+
+/**
+ * @description The validation error for an update that changes nothing (only
+ * key fields were sent). Shaped like Joi's own errors so every interface
+ * reports it as a `validation_error`. Without it the update reached knex,
+ * which throws "Empty .update() call detected!" (a 500 / INTERNAL).
+ * @param {*} payload the validated update
+ * @param {string[]} keys the resource's key fields
+ * @returns {Joi.ValidationError}
+ */
+export const emptyUpdateError = (payload: any, keys: string[]) => {
+  const message = `"value" must include at least one field to update besides the key (${keys.join(", ")})`;
+  return new Joi.ValidationError(
+    message,
+    [
+      {
+        message,
+        path: [],
+        type: "object.min",
+        context: { label: "value", value: payload, keys },
+      },
+    ],
+    payload
+  );
+};
 
 /**
  * @description Used to standardize validation. Want to workwith single input and array of inputs as REST, GraphQL and gRPC can take 1 or many records.
@@ -697,7 +839,7 @@ export const genDatabaseResourceValidators = async ({
       const resourceName = `${resource_schema}_${resource_name}`;
       if (!catalog[resourceName]) catalog[resourceName] = {};
       catalog[resourceName][resource_column_name] = joiKeyComponent(
-        joiBase(type),
+        joiBase(type, resource_type),
         primarykey
       );
       return catalog;
@@ -730,7 +872,7 @@ export const genDatabaseResourceValidators = async ({
  * @param {string} prefix
  * @returns {[ts.IObjectStringByString, ts.IObjectStringByString]}
  */
-export const seperateByKeyPrefix = (
+export const separateByKeyPrefix = (
   payload: any,
   prefix: string
 ): [ts.IObjectStringByString, ts.IObjectStringByString] => {
@@ -745,6 +887,30 @@ export const seperateByKeyPrefix = (
     }
   });
   return [payloadWithPrefix, payloadWithoutPrefix];
+};
+
+/** @deprecated misspelled name; use separateByKeyPrefix */
+export const seperateByKeyPrefix = separateByKeyPrefix;
+
+/**
+ * @description Maps legacy (misspelled) context keys to their canonical name,
+ * e.g. `seperator` -> `separator`, so both spellings keep working on every
+ * interface. The canonical key wins when both are sent. Returns a new object.
+ * @param {*} context
+ * @returns {*}
+ */
+export const normalizeContextAliases = <T>(context: T): T => {
+  if (!context || typeof context !== "object") return context;
+  const normalized: any = { ...context };
+  for (const [legacy, canonical] of Object.entries(cnst.CONTEXT_KEY_ALIASES)) {
+    if (legacy in normalized) {
+      if (normalized[canonical] === undefined) {
+        normalized[canonical] = normalized[legacy];
+      }
+      delete normalized[legacy];
+    }
+  }
+  return normalized;
 };
 
 /**
@@ -765,11 +931,11 @@ export const callComplexResource = async (
 ) => {
   if (!subPayload) {
     // TODO: this block needs to be a single fn thats isolated and testable
-    const [_subPayload, _restPayload] = seperateByKeyPrefix(
+    const [_subPayload, _restPayload] = separateByKeyPrefix(
       payload.payload,
       ">"
     );
-    const [_subContext, topPayload] = seperateByKeyPrefix(_restPayload, "]");
+    const [_subContext, topPayload] = separateByKeyPrefix(_restPayload, "]");
     subPayload = {
       ...payload,
       payload: _subPayload,
@@ -797,10 +963,13 @@ export const callComplexResource = async (
 /**
  * @description Used to normalize processing of simple and complex resources. if complex, the first resource is used as the interface, which is the result of the middleware that aggregates or otherwise modifies the subquery data structure.
  * @param {string} str
- * @param {string} [seperator=":"]
+ * @param {string} [separator=":"]
  */
-export const getFirstIfSeperated = (str: string, seperator = ":") =>
-  str.includes(seperator) ? str.split(seperator)[0] : str;
+export const getFirstIfSeparated = (str: string, separator = ":") =>
+  str.includes(separator) ? str.split(separator)[0] : str;
+
+/** @deprecated misspelled name; use getFirstIfSeparated */
+export const getFirstIfSeperated = getFirstIfSeparated;
 
 /**
  * @description Seemingly reducer that takes Object.entries and generates Object. Could probably be done with Object.fromEntries -- but the value here is likely typescript (IClassResourceMap). Could likely be culled with a small Pull Request
@@ -824,7 +993,7 @@ export const transformNameforResolver = (str) =>
   str
     .split(":")
     .map((item) => pascalCase(item)) // this is done to prevent collisions with db resources
-    .join(cnst.COMPLEX_RESOLVER_SEPERATOR);
+    .join(cnst.COMPLEX_RESOLVER_SEPARATOR);
 
 /**
  * @description Transform WKT strings to GeoJSON
@@ -836,42 +1005,55 @@ export const wktToGeoJSON = (wktString) =>
     : null;
 
 /**
- * @description GraphQL calls naturally feature `fields`, however we must distinguish between meta keys and nested db fields. This supports that utility.
+ * @description Collects the field names a GraphQL selection set asks for, the
+ * way GraphQL execution does: named fragments (`...F`) and inline fragments
+ * (`... on T`) are expanded, `@skip` / `@include` are honoured, and meta
+ * fields (`__typename`) are left out. Aliases resolve to the field's name.
+ * @param {*} selectionSet
+ * @param {*} info the resolver's info (fragments, variable values)
+ * @param {(field: any) => void} visit called with each collected field node
+ */
+const collectSelections = (selectionSet, info, visit: (field: any) => void) => {
+  for (const selection of selectionSet?.selections || []) {
+    const included =
+      !getDirectiveValues(GraphQLSkipDirective, selection, info.variableValues)
+        ?.if &&
+      getDirectiveValues(
+        GraphQLIncludeDirective,
+        selection,
+        info.variableValues
+      )?.if !== false;
+    if (!included) continue;
+    if (selection.kind === Kind.FIELD) {
+      if (!selection.name.value.startsWith("__")) visit(selection);
+    } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+      collectSelections(selection.selectionSet, info, visit);
+    } else if (selection.kind === Kind.FRAGMENT_SPREAD) {
+      const fragment = info.fragments?.[selection.name.value];
+      if (fragment) collectSelections(fragment.selectionSet, info, visit);
+    }
+  }
+};
+
+/**
+ * @description GraphQL calls naturally feature `fields`, however we must distinguish between meta keys and nested db fields. `props` are the response fields selected (data, sql, count, debug); `fields` are the columns selected inside `data`. Fragments are expanded and `__typename` is not a column (P5: Apollo Client adds it to every selection).
  * @param {*} information
- * @returns
+ * @returns {{ props: string[], fields: string[] }}
  */
 export const extractSelectedFields = (information: any) => {
-  let props = []; // top level fields from GraphQL Type
-  let fields = []; // fields within `data` GraphQL Type
-
-  const _filter = (name?: string) => (item) =>
-    !name
-      ? item.kind && item.name
-      : item.kind && item.name && item.name.value === name;
-
-  const requestedFields = (item) => item.name.value;
-  const _reduce = (accum, item) =>
-    item.selectionSet &&
-    item.selectionSet.selections &&
-    item.selectionSet.selections.length
-      ? [...accum, ...item.selectionSet.selections.map(requestedFields)]
-      : accum;
-
-  information.fieldNodes.forEach((fieldNode) => {
-    if (fieldNode.selectionSet && fieldNode.selectionSet.selections) {
-      const _props = fieldNode.selectionSet.selections
-        .filter(_filter())
-        .map(requestedFields);
-
-      const _fields = fieldNode.selectionSet.selections
-        .filter(_filter("data"))
-        .reduce(_reduce, []);
-      fields = [...fields, ..._fields];
-      props = [...props, ..._props];
-    }
-  });
-
-  return { props, fields };
+  const props = new Set<string>();
+  const fields = new Set<string>();
+  for (const fieldNode of information.fieldNodes || []) {
+    collectSelections(fieldNode.selectionSet, information, (prop) => {
+      props.add(prop.name.value);
+      if (prop.name.value === "data") {
+        collectSelections(prop.selectionSet, information, (column) =>
+          fields.add(column.name.value)
+        );
+      }
+    });
+  }
+  return { props: [...props], fields: [...fields] };
 };
 
 /**
@@ -1016,6 +1198,98 @@ export const permitted =
   };
 
 /**
+ * @description Which operations a resource publishes. Every interface (REST
+ * routes, OpenAPI, GraphQL schema & resolvers, gRPC proto & methods) asks
+ * this one policy, so they cannot drift apart.
+ */
+export interface IPublication {
+  create: boolean;
+  search: boolean;
+  read: boolean;
+  update: boolean;
+  delete: boolean;
+  /** anything published at all */
+  any: boolean;
+}
+
+/**
+ * @description Builds the publication policy for a service. Operations need
+ * the resource's permission (resource entry, else system); single-record
+ * operations (read / update / delete) also need a primary key.
+ *
+ * Complex resources (`top:sub`) only publish search: their other operations
+ * act on the top resource's table directly. Search exposes the
+ * subresource's data, so it also needs the subresource to be searchable,
+ * unless the complex resource has its own permission entry (an explicit
+ * decision to publish it, e.g. aggregates over a hidden table).
+ *
+ * Views and materialized views are read-only unless they have their own
+ * permission entry (e.g. a Postgres updatable view granted writes).
+ * @param {ts.IConfigServicePermission} permissions
+ * @param {*} dbResources survey results by resource name
+ * @returns {(name: string) => IPublication}
+ */
+export const publicationPolicy =
+  (permissions: ts.IConfigServicePermission, dbResources: any) =>
+  (name: string): IPublication => {
+    const allow = permitted(permissions);
+    if (name.includes(":")) {
+      const subResource = name.split(":")[1];
+      const explicit = permissions.resourcePermissions[name] !== undefined;
+      const search =
+        allow(name, "read") &&
+        (explicit ||
+          publicationPolicy(permissions, dbResources)(subResource).search);
+      return {
+        create: false,
+        search,
+        read: false,
+        update: false,
+        delete: false,
+        any: search,
+      };
+    }
+    const columns: any[] = Object.values(
+      dbResources[getFirstIfSeparated(name)] || {}
+    );
+    const keyed = columns.some((column) => column.primarykey);
+    const isView = ["view", "materialized view"].includes(
+      columns[0]?.resource_type
+    );
+    const writable =
+      !isView || permissions.resourcePermissions[name] !== undefined;
+    const published = {
+      create: writable && allow(name, "create"),
+      search: allow(name, "read"),
+      read: keyed && allow(name, "read"),
+      update: keyed && writable && allow(name, "update"),
+      delete: keyed && writable && allow(name, "delete"),
+    };
+    return { ...published, any: Object.values(published).some(Boolean) };
+  };
+
+/**
+ * @description Unpublished resources whose input types must still be
+ * emitted: the subresources of published complex resources. A complex
+ * resource's subquery argument is typed with its subresource's search inputs
+ * (GraphQL `in<Sub>`, proto `search<Sub>`), so publishing the complex
+ * resource publishes filtering on those columns, and nothing else.
+ * @param {(name: string) => IPublication} policy
+ * @param {string[]} names every resource name, complex ones included
+ * @returns {Set<string>}
+ */
+export const subqueryInputResources = (
+  policy: (name: string) => IPublication,
+  names: string[]
+): Set<string> =>
+  new Set(
+    names
+      .filter((name) => name.includes(":") && policy(name).any)
+      .map((name) => name.split(":")[1])
+      .filter((sub) => !policy(sub).any)
+  );
+
+/**
  * @description Transforms nested object from REST, GraphQL, gRPC to simply entries. Used in validation and query building.
  * @param {string} sep
  */
@@ -1024,7 +1298,7 @@ export const stringValues = (sep: string) => (obj: object) =>
     Object.entries(obj || {}).map(([key, value]) => [
       key,
       Array.isArray(value)
-        ? value.join(sep || cnst.SEARCH_QUERY_CONTEXT.seperator)
+        ? value.join(sep || cnst.SEARCH_QUERY_CONTEXT.separator)
         : value,
     ])
   );
@@ -1034,7 +1308,7 @@ export const stringValues = (sep: string) => (obj: object) =>
  * @param {*} el
  * @param {*} i
  */
-export const appendIndex = (el, i) => `${el} = ${++i}`;
+export const appendIndex = (el, i) => `${el} = ${i + 1}`;
 /**
  * @description appends semicolon to given string
  * @param {*} el
@@ -1104,6 +1378,72 @@ export const encodeStruct = (data: { [key: string]: any }) => {
   };
 };
 
+/**
+ * @description Finds database resources whose published names collide.
+ * Names are `${schema}_${table}`, so `a_b.c` and `a.b_c` are both `a_b_c`.
+ * For each collision it reports the colliding resources in survey order and
+ * the one the service uses (the last surveyed: its schema and table receive
+ * the queries, while the columns of all of them are merged).
+ * @param {Array<{resource_schema: string, resource_name: string}>} rows survey rows
+ * @returns {Array<{publishedName: string, resources: string[], used: string}>}
+ */
+export const resourceNameCollisions = (
+  rows: { resource_schema: string; resource_name: string }[]
+) => {
+  const byName = new Map<string, string[]>();
+  for (const { resource_schema, resource_name } of rows) {
+    const name = `${resource_schema}_${resource_name}`;
+    const qualified = resource_schema
+      ? `${resource_schema}.${resource_name}`
+      : resource_name;
+    const resources = byName.get(name) || [];
+    if (!resources.includes(qualified)) resources.push(qualified);
+    byName.set(name, resources);
+  }
+  return [...byName.entries()]
+    .filter(([, resources]) => resources.length > 1)
+    .map(([publishedName, resources]) => ({
+      // not `name`: that is bunyan's own field (the app name) in the log line
+      publishedName,
+      resources,
+      used: resources[resources.length - 1],
+    }));
+};
+
+/**
+ * @description Encodes any JSON value as a `google.protobuf.Value` message
+ * (P11): objects, arrays, strings, numbers, booleans and JSON null. A SQL
+ * NULL (`null` / `undefined`) returns `null`, leaving the optional field
+ * unset.
+ * @param {*} value
+ */
+export const encodeValue = (value: any) => {
+  if (value === null || value === undefined) return null;
+  const encode = (v: any): any => {
+    if (v === null || v === undefined) return { nullValue: "NULL_VALUE" };
+    if (Array.isArray(v)) return { listValue: { values: v.map(encode) } };
+    switch (typeof v) {
+      case "number":
+        return { numberValue: v };
+      case "boolean":
+        return { boolValue: v };
+      case "string":
+        return { stringValue: v };
+      case "object":
+        return {
+          structValue: {
+            fields: Object.fromEntries(
+              Object.entries(v).map(([key, item]) => [key, encode(item)])
+            ),
+          },
+        };
+      default:
+        throw new Error(`cannot encode ${typeof v} as google.protobuf.Value`);
+    }
+  };
+  return encode(value);
+};
+
 // the functions below only exist for implementation within `service-engine-docker`
 // it is used in the custom migration feature
 
@@ -1116,7 +1456,7 @@ export const genNextMigrationName = ({ date, id, args }) => {
   const timestamp = date
     .toISOString()
     .replace(cnst.REGEX_NON_DIGIT, "")
-    .substr(0, 14);
+    .slice(0, 14);
   const name = snakeCase(
     args.length ? args.join("-") : cnst.DEFAULT_MIGRATION_SCRIPT_NAME
   );
@@ -1143,13 +1483,14 @@ export const surveyDirectory = (dir, filelist = []) => {
 };
 
 /**
- * @description seperate files into up & down batches for knex
+ * @description separate files into up & down batches for knex
  * @param {*} accum
  * @param {*} curr
  * @returns
  */
 export const reducerSqlContent = (accum, curr) => {
-  const direction = curr.includes("/up/") ? "up" : "down";
+  // paths come from path.join: "\\" separators on Windows (O30)
+  const direction = /[\\/]up[\\/]/.test(curr) ? "up" : "down";
   accum[direction].push(curr);
   return accum;
 };
@@ -1197,30 +1538,46 @@ export const modularMigration = (dirname, filename) => {
   };
 };
 
-export const parseGraphQLInput = (field, op, value) => {
+/**
+ * @description Maps one GraphQL / gRPC search input (operator -> field ->
+ * value) to its REST `field.operator` form. Multi-value inputs are joined
+ * with the request's separator, which the search parser splits on.
+ * @param {string} field
+ * @param {string} op
+ * @param {*} value
+ * @param {string} [separator=","]
+ */
+export const parseGraphQLInput = (field, op, value, separator = cnst.COMMA) => {
   if (op === "geo") {
     const [_op, ..._field] = field.split("_");
     const _value =
       _op === "polygon"
-        ? [value]
+        ? value // one WKT string (single-value operation)
         : _op === "radius"
-        ? [value.long, value.lat, value.meters]
-        : [value.xMin, value.yMin, value.xMax, value.yMax];
-    return [`${_field}.geo_${_op}`, _value];
+          ? [value.long, value.lat, value.meters]
+          : [value.xMin, value.yMin, value.xMax, value.yMax];
+    // column names may themselves contain "_" (e.g. radius_home_pt)
+    return [`${_field.join("_")}.geo_${_op}`, _value];
   } else if (["not_range", "range"].includes(op)) {
-    return [`${field}.${op}`, [value.min, value.max]];
+    // GraphQL sends { min, max }; gRPC's generated proto sends [min, max]
+    return [
+      `${field}.${op}`,
+      Array.isArray(value) ? value : [value.min, value.max],
+    ];
   } else if (["not_in", "in"].includes(op)) {
-    return [`${field}.${op}`, value.join(",")];
+    // kept as an array: each element is one value, even if it contains the
+    // separator (P9)
+    return [`${field}.${op}`, value];
   }
 
   return [`${field}.${op}`, value];
 };
 
-export const gqlParsePayload = (userQuery: object) => {
+export const gqlParsePayload = (userQuery: object, separator?: string) => {
   return Object.fromEntries(
     Object.entries(userQuery).flatMap(([op, values]) =>
       Object.entries(values).map(([field, value]) =>
-        parseGraphQLInput(field, op, value)
+        parseGraphQLInput(field, op, value, separator || cnst.COMMA)
       )
     )
   );

@@ -1,27 +1,34 @@
-import * as cors from "@koa/cors";
-import { ApolloServer } from "apollo-server-koa";
+import cors from "@koa/cors";
+import { ApolloServer } from "@apollo/server";
 import { createLogger } from "bunyan";
-import * as knexPostgis from "knex-postgis";
-import * as Koa from "koa";
-import * as bodyParser from "koa-bodyparser";
-import * as compress from "koa-compress";
-import * as HTTP_STATUS from "http-status";
+import knexPostgis from "knex-postgis";
+import Koa from "koa";
+import { bodyParser } from "@koa/bodyparser";
+import compress from "koa-compress";
+import { status as HTTP_STATUS } from "http-status";
 
 import {
+  SOFT_DELETE_REMOVED,
+  STARTUP_FAILED,
   DEFAULT_PAGINATION_LIMIT,
   PERMIT_CRUD,
   DEFAULT_GRPC_PORT,
 } from "./const";
 import { author } from "./credit";
+import { formatLegacyError, graphqlMiddleware } from "./graphql";
 import {
   IObjectTransformerMap,
   IComplexResourceConfig,
   IObjectStringByGeneric,
   IServicePermission,
   IConfigServicePermission,
+  IReadinessOptions,
 } from "./interfaces";
-import { prepRequestForService } from "./middleware";
-import { prepare } from "./setup";
+import { HOSTNAME } from "./health";
+import { prepRequestForService, servedBy } from "./middleware";
+import { StartupError, prepare } from "./setup";
+
+export { StartupError } from "./setup";
 import {
   castBoolean,
   supportsReturnOnCreateAndUpdate,
@@ -35,11 +42,6 @@ export {
   modularMigration,
 } from "./utils";
 
-// currently this is server wide setting. future will be per resource
-const ENABLE_HARD_DELETE = process.env.ENABLE_HARD_DELETE
-  ? castBoolean(process.env.ENABLE_HARD_DELETE)
-  : true;
-
 export const ignite = async ({
   db,
   metadata,
@@ -50,6 +52,8 @@ export const ignite = async ({
   paginationLimit,
   grpcPort,
   redactedFields,
+  readiness,
+  servedByHeader = true,
 }: {
   db: any;
   metadata: any;
@@ -60,6 +64,10 @@ export const ignite = async ({
   paginationLimit?: string | number;
   grpcPort?: string | number;
   redactedFields?: IObjectStringByGeneric<string[]>;
+  /** `/readyz` and gRPC health thresholds */
+  readiness?: IReadinessOptions;
+  /** send `x-served-by: <hostname>` on every response (default true) */
+  servedByHeader?: boolean;
 }) => {
   // only if db is postgres. will have to alter for mysql etc
   const st = knexPostgis(db);
@@ -84,6 +92,19 @@ export const ignite = async ({
     level: 0,
   });
 
+  // soft delete was removed in 2.0 (bug O15). Refuse to start rather than
+  // silently turning flag-flipping deletes into permanent ones.
+  const { ENABLE_HARD_DELETE } = process.env;
+  if (ENABLE_HARD_DELETE !== undefined && !castBoolean(ENABLE_HARD_DELETE)) {
+    logger.fatal(
+      { summary: "soft delete removed", detail: SOFT_DELETE_REMOVED },
+      STARTUP_FAILED
+    );
+    throw new StartupError("SOFT_DELETE_REMOVED", SOFT_DELETE_REMOVED, {
+      ENABLE_HARD_DELETE,
+    });
+  }
+
   const pageLimit = paginationLimit
     ? Number(paginationLimit)
     : DEFAULT_PAGINATION_LIMIT;
@@ -97,21 +118,48 @@ export const ignite = async ({
       middleware: resourceSearchMiddleware,
       supportsReturn,
       complexResources,
-      hardDelete: ENABLE_HARD_DELETE,
+      hardDelete: true,
       permissions,
       pageLimit,
       grpcPort: grpcPort || DEFAULT_GRPC_PORT,
       redactedFields: redactedFields || {},
+      readiness: readiness || {},
+      servedByHeader,
     });
 
   const { schema, context } = AppModule;
-  const apolloServer = new ApolloServer({ schema, context }); // ,debug
+  const graphqlPath = `/${metadata.appName}/graphql/`;
+  const apolloServer = Object.assign(
+    new ApolloServer({
+      schema,
+      formatError: formatLegacyError,
+      // apollo-server@2 had no CSRF prevention and served GET queries to any
+      // client; keep that so existing GET consumers are not rejected
+      csrfPrevention: false,
+    }),
+    // set by apollo-server-koa@2's applyMiddleware; kept for consumers
+    { graphqlPath }
+  );
+  await apolloServer.start();
 
-  const App = new Koa()
-    .use(cors())
+  const App = new Koa();
+  // first, so every response carries it (404s and errors included)
+  if (servedByHeader) App.use(servedBy(HOSTNAME));
+  App.use(cors())
     .use(
       bodyParser({
-        onerror(err, ctx) {
+        // koa-bodyparser@4 assigned `ctx.request.body = {}` for every method;
+        // REST DELETE (and debug routes) read the body, so keep parsing them all
+        parsedMethods: [
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "GET",
+          "HEAD",
+          "OPTIONS",
+        ],
+        onError(err, ctx) {
           // want to log the error
           const message = "body parse error";
 
@@ -123,9 +171,8 @@ export const ignite = async ({
             error: err,
           };
 
-          // TODO: figure out why this response isn't stopping the processing of the request
-
-          ctx.throw("body parse error", 422);
+          // ctx.throw replaces the body set above with the plaintext message
+          ctx.throw(HTTP_STATUS.UNPROCESSABLE_ENTITY, message);
         },
       })
     )
@@ -134,12 +181,8 @@ export const ignite = async ({
     .use(appRouter.routes())
     .use(appRouter.allowedMethods())
     .use(serviceRouter.routes())
-    .use(serviceRouter.allowedMethods());
-
-  apolloServer.applyMiddleware({
-    app: App,
-    path: `/${metadata.appName}/graphql/`,
-  });
+    .use(serviceRouter.allowedMethods())
+    .use(graphqlMiddleware(apolloServer, graphqlPath, context));
 
   // little self promotion for all my effort :+1:
   logger.info(author, `🤝 Let's do some work together!`);

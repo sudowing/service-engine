@@ -1,10 +1,14 @@
-import { COMPLEX_RESOLVER_SEPERATOR, NEW_LINE } from "../const";
+import * as protoLoader from "@grpc/proto-loader";
+import * as protobuf from "protobufjs";
+
+import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
   appendIndex,
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   transformNameforResolver,
-  permitted,
+  publicationPolicy,
+  subqueryInputResources,
   appendSemicolon,
 } from "../utils";
 
@@ -24,16 +28,13 @@ export const grpcTypes = ({
   const messages: any = {};
   const services = [];
 
+  const policy = publicationPolicy(permissions, dbResources);
+  const inputsOnly = subqueryInputResources(policy, Object.keys(dbResources));
   for (const name of Object.keys(dbResources)) {
-    const allow = permitted(permissions);
-    const permit = {
-      create: allow(name, "create"),
-      read: allow(name, "read"),
-      update: allow(name, "update"),
-      delete: allow(name, "delete"),
-      any: true,
-    };
-    permit.any = permit.create || permit.read || permit.update || permit.delete;
+    const permit = policy(name);
+    // a resource is published only as far as its permissions allow
+    if (!permit.any && !inputsOnly.has(name)) continue;
+    const before = new Set(Object.keys(messages));
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -60,7 +61,7 @@ export const grpcTypes = ({
     messages[`input${ResourceName}`] = [];
 
     for (const [field, record] of Object.entries(dbResources[name])) {
-      const { notnull, type, primarykey }: any = record;
+      const { type, primarykey }: any = record;
       const schemaScalar = toProtoScalar(type);
 
       // the check for the search -> field is needed because of config `redactedFields`
@@ -88,19 +89,25 @@ export const grpcTypes = ({
         ];
       }
 
-      messages[`${ResourceName}`].push(
-        `${notnull ? "required" : "optional"} ${schemaScalar} ${field}`
-      );
+      // proto3 has no `required` label (protobufjs >= 7 and protoc reject it);
+      // `optional` keeps field numbers/wire format identical while making the
+      // published .proto loadable by modern tooling
+      messages[`${ResourceName}`].push(`optional ${schemaScalar} ${field}`);
 
-      // json as input should be a sting to get validated and stored correctly
+      // json and geometry as input are strings, to get validated and stored
+      // correctly
       messages[`input${ResourceName}`].push(
         `optional ${
-          schemaScalar === "google.protobuf.Struct" ? "string" : schemaScalar
+          ["google.protobuf.Struct", "google.protobuf.Value"].includes(
+            schemaScalar
+          )
+            ? "string"
+            : schemaScalar
         } ${field}`
       );
       if (primarykey) {
         messages[`keys${ResourceName}`].push(
-          `required ${schemaScalar} ${field}`
+          `optional ${schemaScalar} ${field}`
         );
       }
     }
@@ -130,15 +137,15 @@ export const grpcTypes = ({
 
     messages[`search${ResourceName}`] = searchInterfaces;
 
-    if (permit.read) {
+    if (permit.search) {
       messages[`args_search_${ResourceName}`] = [
         `optional search${ResourceName} payload`,
         `optional inputContext context`,
         `optional serviceInputOptions options`,
       ];
 
-      const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPERATOR)
-        ? ResourceName.split(COMPLEX_RESOLVER_SEPERATOR)[1]
+      const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPARATOR)
+        ? ResourceName.split(COMPLEX_RESOLVER_SEPARATOR)[1]
         : undefined;
 
       if (subResourceName) {
@@ -185,8 +192,8 @@ export const grpcTypes = ({
           : `${ResourceName}`;
 
         messages[`args_update_${ResourceName}`] = [
-          `required keys${ResourceName} keys`,
-          `required input${ResourceName} payload`,
+          `optional keys${ResourceName} keys`,
+          `optional input${ResourceName} payload`,
         ];
 
         services.push(
@@ -203,6 +210,20 @@ export const grpcTypes = ({
       delete messages[`keys${ResourceName}`];
       delete messages[`type resRead${ResourceName}`];
       delete messages[`type resUpdate${ResourceName}`];
+    }
+
+    if (!permit.any) {
+      // only the search inputs a published complex resource's subquery uses
+      const keep = [
+        `search${ResourceName}`,
+        `in${ResourceName}`,
+        `in_arr_${ResourceName}`,
+        `in_range${ResourceName}`,
+        `st_${ResourceName}`,
+      ];
+      for (const key of Object.keys(messages)) {
+        if (!before.has(key) && !keep.includes(key)) delete messages[key];
+      }
     }
   }
   return {
@@ -224,7 +245,7 @@ export const grpcSchema = ({
   Resources.forEach(([name, Resource]: [string, IClassResource]) => {
     if (Resource.hasSubquery) {
       // append a record to `dbResources`
-      dbResources[name] = dbResources[getFirstIfSeperated(name)];
+      dbResources[name] = dbResources[getFirstIfSeparated(name)];
     }
   });
 
@@ -249,12 +270,12 @@ export const grpcSchema = ({
   );
 
   // count
-  messages.serviceInputOptions = [`required bool count`];
+  messages.serviceInputOptions = [`optional bool count`];
   // `optional serviceInputOptions options`,
 
   messages.servicePointGeometry = [
-    `required string type`,
-    `required string coordinates`,
+    `optional string type`,
+    `optional string coordinates`,
   ];
 
   services.push(`rpc service_healthz(no_args) returns (serviceAppHealthz)`);
@@ -276,7 +297,7 @@ export const grpcSchema = ({
       }
 
       message res_float {
-        required float number = 1;
+        optional float number = 1;
       }
 
 
@@ -300,14 +321,14 @@ export const grpcSchema = ({
 
 
       message NonReturningSuccessResponse {
-        required bool success = 1;
+        optional bool success = 1;
       }
 
       message serviceAppHealthz {
-        required string serviceVersion = 1;
-        required float timestamp = 2;
-        required serviceAppMetadata metadata = 3;
-        required serviceAppDataBaseInfo db_info = 4;
+        optional string serviceVersion = 1;
+        optional float timestamp = 2;
+        optional serviceAppMetadata metadata = 3;
+        optional serviceAppDataBaseInfo db_info = 4;
       }
 
 
@@ -315,30 +336,30 @@ export const grpcSchema = ({
 
 
       message in_range_string {
-        required string min = 1;
-        required string max = 2;
+        optional string min = 1;
+        optional string max = 2;
       }
 
       message in_range_float {
-        required float min = 1;
-        required float max = 2;
+        optional float min = 1;
+        optional float max = 2;
       }
 
       message st_radius {
-        required float long = 1;
-        required float lat = 2;
-        required float meters = 3;
+        optional float long = 1;
+        optional float lat = 2;
+        optional float meters = 3;
       }
 
       message st_bbox {
-        required float xMin = 1;
-        required float yMin = 2;
-        required float xMax = 3;
-        required float yMax = 4;
+        optional float xMin = 1;
+        optional float yMin = 2;
+        optional float xMax = 3;
+        optional float yMax = 4;
       }
 
       message inputContext {
-        optional string seperator = 1;
+        optional string separator = 1;
         optional bool notWhere = 2;
         optional string statementContext = 3;
         optional string orderBy = 4;
@@ -354,8 +375,8 @@ export const grpcSchema = ({
       }
 
       message servicePointGeometry {
-        required string type = 1;
-        required string coordinates = 2;
+        optional string type = 1;
+        optional string coordinates = 2;
       }
 
       ${items.join(NEW_LINE)}
@@ -365,4 +386,35 @@ export const grpcSchema = ({
   return {
     protoString,
   };
+};
+
+/**
+ * @description Builds a gRPC package definition from proto source text, in
+ * memory: nothing is written to or read from disk (P14). Imports of
+ * protobuf's well-known types (`google/protobuf/struct.proto`, ...) resolve
+ * to the definitions bundled with protobufjs, as `loadSync` does; any other
+ * import is an error.
+ * @param {string} protoString
+ * @param {protoLoader.Options} [options]
+ * @returns {protoLoader.PackageDefinition}
+ */
+export const packageDefinitionFromString = (
+  protoString: string,
+  options: protoLoader.Options = {
+    keepCase: true,
+    longs: String,
+    enums: String,
+    bytes: Array,
+  }
+): protoLoader.PackageDefinition => {
+  const root = new protobuf.Root();
+  const { imports = [] } = protobuf.parse(protoString, root, {
+    keepCase: true,
+  });
+  for (const name of imports) {
+    const definition = protobuf.common.get(name);
+    if (!definition) throw new Error(`unsupported proto import: ${name}`);
+    root.addJSON(definition.nested);
+  }
+  return protoLoader.fromJSON(root.toJSON(), options);
 };

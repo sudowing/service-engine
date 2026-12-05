@@ -26,6 +26,7 @@ const JOI_GEOFIELD_POLYGON = Joi.number().invalid(
   SYMBOL_GEOQUERY,
   SYMBOL_GEOQUERY_POLYGON
 );
+/** @deprecated soft delete was removed in 2.0 (bug O15); to be removed in 3.0 */
 const JOI_SOFT_DELETE_FLAG = Joi.boolean().invalid(SYMBOL_SOFT_DELETE);
 
 export {
