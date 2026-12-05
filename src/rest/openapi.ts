@@ -11,7 +11,7 @@ import {
   PIPE,
 } from "../const";
 import { IValidationExpanderReport } from "../interfaces";
-import { permitted } from "../utils";
+import { publicationPolicy } from "../utils";
 
 const genSearchParams =
   (oa3DataSchema, resource) =>
@@ -98,9 +98,9 @@ export const searchHeaders = {
 const contextNumbers = ["page", "limit"];
 
 const genSearchContextParam =
-  (seperator = PIPE) =>
+  (prefix = PIPE) =>
   (key) => ({
-    name: `${seperator}${key}`,
+    name: `${prefix}${key}`,
     description:
       SEARCH_QUERY_CONTEXT_DESCRIPTION[key] || `query context: ${key}`,
     in: "query",
@@ -211,18 +211,20 @@ export const genDatabaseResourceOpenApiDocs = async ({
 
   const dbDataTypetoOA3DataType = (dbDataType) => {
     switch (dbDataType) {
-      case "integer":
+      case "integer": {
         // ignore numeric and double precision here as they are now strings due to arbitrary precision
         // case "numeric":
         // case "double precision":
         const type = dbDataType === "integer" ? "integer" : "number";
         const format = dbDataType === "double precision" ? "double" : undefined;
         return { type, format };
+      }
       default:
         return { type: dbDataType };
     }
   };
 
+  const policy = publicationPolicy(permissions, dbResources);
   const schemas = { ...ServiceModels };
   const debugRecord: any = {};
 
@@ -258,16 +260,11 @@ export const genDatabaseResourceOpenApiDocs = async ({
       );
 
       const Resource = pascalCase(resource);
-      const allow = permitted(permissions);
-      const permit = {
-        create: allow(resource, "create"),
-        read: allow(resource, "read"),
-        update: allow(resource, "update"),
-        delete: allow(resource, "delete"),
-        any: true,
-      };
-      permit.any =
-        permit.create || permit.read || permit.update || permit.delete;
+      const permit = policy(resource);
+      // a resource is published only as far as its permissions allow
+      if (!permit.any) {
+        return record;
+      }
 
       const pathResource = genPath(`${URL_ROOT_SERVICE}/${resource}`);
       const pathResourceRecord = `${pathResource}/record`;
@@ -369,7 +366,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
         };
       }
 
-      if (!permit.read) {
+      if (!permit.search) {
         delete record[pathResource].get;
       }
 
@@ -470,21 +467,6 @@ export const genDatabaseResourceOpenApiDocs = async ({
         }
       }
 
-      // no create on views & materialized views
-      const nonTableResources = ["view", "materialized view"];
-      const nonTableResource = nonTableResources.includes(
-        dbResources[resource][searchEntries[0][0]].resource_type
-      );
-      // seems open-api was configured to not publish routes for keyed URLS if no keys already. must confirm
-      if (nonTableResource) {
-        delete record[pathResource].post;
-        const uniqueRecord = record[pathResourceRecord];
-        if (uniqueRecord) {
-          delete uniqueRecord.put;
-          delete uniqueRecord.delete;
-        }
-      }
-
       const debugResponses = {
         ["200"]: {
           description:
@@ -499,7 +481,7 @@ export const genDatabaseResourceOpenApiDocs = async ({
         },
       };
 
-      if (!!debugMode) {
+      if (debugMode) {
         for (const [url, operations] of Object.entries({ ...record })) {
           const pathChunks = url.split("/");
 
@@ -549,8 +531,11 @@ export const genDatabaseResourceOpenApiDocs = async ({
     email: contactEmail,
     url: contactUrl,
   };
-  // tslint:disable-next-line: no-shadowed-variable
-  const metaServers = servers.map((url) => ({ url }));
+  // `servers` is optional: absent, it used to crash ignite() with a
+  // TypeError (P22). A single URL string is accepted too.
+  const metaServers = (
+    Array.isArray(servers) ? servers : servers ? [servers] : []
+  ).map((url) => ({ url }));
 
   const base = {
     openapi: "3.0.0",

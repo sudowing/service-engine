@@ -1,9 +1,9 @@
-import * as Router from "@koa/router";
+import Router from "@koa/router";
 
 import * as cnst from "../const";
-import { gqlModule } from "../graphql";
+import { HOSTNAME } from "../health";
 
-import { genResourcesMap } from "../utils";
+import { genResourcesMap, publicationPolicy } from "../utils";
 
 import { genDatabaseResourceOpenApiDocs } from "./openapi";
 import { serviceView } from "./views";
@@ -25,12 +25,13 @@ export const serviceRouters = async ({
   dbResources,
   dbResourceRawRows,
   Resources,
-  toSchemaScalar,
   protoString,
+  typeDefsString,
   hardDelete,
   supportsReturn,
   permissions,
-}) => {
+  checkReadiness,
+}: any) => {
   const appRouter = new Router();
   const serviceRouter = new Router({
     prefix: metadata.routerPrefix,
@@ -43,12 +44,13 @@ export const serviceRouters = async ({
 
   // these two below are very similar.  difference is one returns only the `.report`
   const resourcesMap = genResourcesMap(Resources);
-  const resourcesReports = Resources.reduce(
-    (batch, [name, _Resource]: any) => ({
-      ...batch,
-      [name]: _Resource.report,
-    }),
-    {}
+  // listings describe only what is published
+  const policy = publicationPolicy(permissions, dbResources);
+  const published = (name: string) => policy(name).any;
+  const resourcesReports = Object.fromEntries(
+    Resources.filter(([name]) => published(name)).map(
+      ([name, _Resource]: any) => [name, _Resource.report]
+    )
   );
 
   const apiDocs = await genDatabaseResourceOpenApiDocs({
@@ -76,16 +78,6 @@ export const serviceRouters = async ({
     permissions,
   });
 
-  const { typeDefsString } = await gqlModule({
-    dbResources,
-    Resources,
-    toSchemaScalar,
-    hardDelete,
-    metadata,
-    supportsReturn,
-    permissions,
-  });
-
   appRouter.get("/proto", async (ctx) => {
     ctx.response.body = protoString;
   });
@@ -94,14 +86,25 @@ export const serviceRouters = async ({
     ctx.response.body = typeDefsString;
   });
 
+  // liveness: the process is up. Never checks the database, so an outage
+  // takes instances out of rotation (`/readyz`) instead of restarting them
   appRouter.get("/healthz", (ctx) => {
     const { db_info, ...rest } = metadata;
     ctx.response.body = {
       serviceVersion: cnst.SERVICE_VERSION,
+      hostname: HOSTNAME,
       timestamp: Date.now(),
       metadata: rest,
       db_info,
     };
+  });
+
+  // readiness: 200 for ready / degraded, 503 for not_ready
+  appRouter.get("/readyz", async (ctx) => {
+    const report = await checkReadiness();
+    ctx.set("Cache-Control", "no-store");
+    ctx.response.status = report.status === "not_ready" ? 503 : 200;
+    ctx.response.body = report;
   });
 
   appRouter.get("/openapi", async (ctx) => {
@@ -111,15 +114,22 @@ export const serviceRouters = async ({
   });
 
   appRouter.get("/db_resources", async (ctx) => {
-    const { resource } = ctx.request.query; // little helper functionality to speed debugging
+    const resource = ctx.request.query.resource as string; // little helper functionality to speed debugging
+    const publishedResources = Object.fromEntries(
+      Object.entries(dbResources).filter(([name]) => published(name))
+    );
     ctx.response.body =
-      resource && dbResources[resource]
-        ? { [resource]: dbResources[resource] }
-        : dbResources;
+      resource && publishedResources[resource]
+        ? { [resource]: publishedResources[resource] }
+        : publishedResources;
   });
 
+  const publishedRawRows = dbResourceRawRows.filter(
+    ({ resource_schema, resource_name }) =>
+      published(`${resource_schema}_${resource_name}`)
+  );
   appRouter.get("/db_resources/raw", async (ctx) => {
-    ctx.response.body = dbResourceRawRows;
+    ctx.response.body = publishedRawRows;
   });
 
   appRouter.get("/resources", async (ctx) => {
@@ -130,6 +140,7 @@ export const serviceRouters = async ({
     operations,
     permissions,
     resourcesMap,
+    dbResources,
     hardDelete,
     logger,
     db,

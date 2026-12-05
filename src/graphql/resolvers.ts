@@ -1,6 +1,10 @@
-import { UserInputError } from "apollo-server-koa";
+import { ApolloServerErrorCode } from "@apollo/server/errors";
+import { GraphQLError } from "graphql";
 
-import { NON_RETURNING_SUCCESS_RESPONSE } from "../const";
+import {
+  NON_RETURNING_FAILURE_RESPONSE,
+  NON_RETURNING_SUCCESS_RESPONSE,
+} from "../const";
 import { genCountQuery } from "../database";
 import { IServiceResolverResponse, IClassResourceMap } from "../interfaces";
 import {
@@ -8,9 +12,20 @@ import {
   callComplexResource,
   extractSelectedFields,
   gqlParsePayload,
+  normalizeContextAliases,
 } from "../utils";
 
 const apiType = "GRAPHQL";
+
+// GraphQL errors carrying the service response (`detail`) and request id.
+// Invalid requests use BAD_USER_INPUT; database / server faults use
+// INTERNAL_SERVER_ERROR (1.x labelled both BAD_USER_INPUT).
+const serviceError =
+  (code: ApolloServerErrorCode) =>
+  (message: string, extensions: Record<string, any>) =>
+    new GraphQLError(message, { extensions: { ...extensions, code } });
+const badRequest = serviceError(ApolloServerErrorCode.BAD_USER_INPUT);
+const internalError = serviceError(ApolloServerErrorCode.INTERNAL_SERVER_ERROR);
 export const makeServiceResolver =
   (resourcesMap: IClassResourceMap) =>
   (resource, hardDelete: boolean, supportsReturn: boolean) =>
@@ -25,28 +40,40 @@ export const makeServiceResolver =
     };
 
     const input = { ...defaultInput, ...args };
-    const { payload, context, options, keys, subquery } = input;
+    const { payload, options, keys, subquery } = input;
+    const context = normalizeContextAliases(input.context);
 
-    // tslint:disable-next-line: prefer-const
-    let { props, fields } = extractSelectedFields(info);
-    const callDatabase = props.includes("data");
+    const selected = extractSelectedFields(info);
+    const { props } = selected;
+    let { fields } = selected;
+    // mutations always write; a read or search runs its records query only
+    // when `data` is selected (P6: a mutation selecting only `sql` returned
+    // the SQL and reported success without writing)
+    const mutation = ["create", "update", "delete"].includes(operation);
+    const callDatabase = mutation || props.includes("data");
 
     if (!supportsReturn && ["create", "update"].includes(operation)) {
       fields = [];
     }
-    context.fields = fields;
+    // no columns selected (e.g. only `__typename`, or no `data`): leave
+    // `fields` out so the resource's default fields apply, never `select *`
+    if (fields.length || (!supportsReturn && mutation)) {
+      context.fields = fields;
+    }
 
     if (context.orderBy) {
       context.orderBy = contextTransformer("orderBy", context.orderBy);
     }
 
     const query = {
+      // render the SQL only when the `sql` field is selected
+      includeSql: props.includes("sql"),
       payload:
         operation === "update"
           ? { ...payload, ...keys }
           : operation === "search"
-          ? gqlParsePayload(payload)
-          : payload,
+            ? gqlParsePayload(payload, context.separator)
+            : payload,
       context,
       requestId: reqId,
       apiType,
@@ -73,12 +100,28 @@ export const makeServiceResolver =
 
     if (serviceResponse.result) {
       try {
-        const sql = serviceResponse.result.sql.toString();
-        const _records = callDatabase ? await serviceResponse.result.sql : [];
+        const sql = serviceResponse.result.sqlString;
+        // the count is built from the validated search query itself and runs
+        // alongside it (it used to re-run the whole search pipeline after)
+        // a requested count runs whether or not `data` is selected (P6)
+        const countQuery =
+          operation === "search" && options.count
+            ? genCountQuery(resource.db, serviceResponse.result.sql)
+            : undefined;
+        const [_records, countRows] = await Promise.all([
+          callDatabase ? serviceResponse.result.sql : [],
+          countQuery,
+        ]);
         const data =
           !supportsReturn && ["create", "update"].includes(operation)
             ? operation === "update"
-              ? [NON_RETURNING_SUCCESS_RESPONSE]
+              ? // success is whether a row was updated (P7: it was always
+                // true, also for a missing row)
+                [
+                  _records > 0
+                    ? NON_RETURNING_SUCCESS_RESPONSE
+                    : NON_RETURNING_FAILURE_RESPONSE,
+                ]
               : NON_RETURNING_SUCCESS_RESPONSE
             : resource.transformRecords(_records);
 
@@ -88,7 +131,8 @@ export const makeServiceResolver =
         const singleRecord = ["read", "update"].includes(operation); // used to id if response needs to pluck first item in array
 
         delete serviceResponse.result.sql;
-        const debug = {
+        delete serviceResponse.result.sqlString; // returned as `sql`
+        const debug: any = {
           now: Date.now(),
           reqId,
           input: {
@@ -100,7 +144,6 @@ export const makeServiceResolver =
         };
 
         if (subquery) {
-          // @ts-ignore
           debug.input.subPayload = subPayload;
         }
 
@@ -111,44 +154,8 @@ export const makeServiceResolver =
           debug,
         };
 
-        if (callDatabase && operation === "search" && options.count) {
-          // later could apply to update & delete
-
-          const {
-            seperator,
-            notWhere,
-            statementContext,
-            distinct,
-            fields: _fields,
-          } = query.context;
-          query.context = {
-            seperator,
-            notWhere,
-            statementContext,
-            distinct,
-            fields: _fields,
-          };
-
-          const _searchCountResult = resource.hasSubquery
-            ? callComplexResource(
-                resourcesMap,
-                resource.name,
-                operation,
-                query,
-                subPayload
-              )
-            : resource[operation](query);
-
-          const { result: searchCountResult } = await _searchCountResult; // validation is now async!
-
-          const sqlSearchCount = genCountQuery(
-            resource.db,
-            searchCountResult.sql
-          );
-
-          const [{ count }] = await sqlSearchCount; // can/should maybe log this
-
-          response.count = count;
+        if (countRows) {
+          response.count = countRows[0].count;
         }
 
         return response;
@@ -156,14 +163,23 @@ export const makeServiceResolver =
         // if single record searched and not returned -- 404
         // if ([null, undefined].includes(output)) {
       } catch (err) {
-        // log error && // not a user input error
-        throw new UserInputError("cnst.INTERNAL_SERVER_ERROR", {
+        // a failed db call leaves the live knex query on the response; it is
+        // circular and broke serialization (HTTP 500 instead of this error)
+        if (serviceResponse.result) {
+          delete serviceResponse.result.sql;
+        }
+        resource.logger.error(
+          { reqId, resource: resource.name, operation, err },
+          "graphql resolver error"
+        );
+        throw internalError("Internal server error", {
           detail: serviceResponse,
           reqId,
         });
       }
     } else {
-      throw new UserInputError("HTTP_STATUS.BAD_REQUEST", {
+      // e.g. "Bad request: validation_error" / "Bad request: context_errors"
+      throw badRequest(`Bad request: ${serviceResponse.errorType}`, {
         detail: serviceResponse,
         reqId,
       });

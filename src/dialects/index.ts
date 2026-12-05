@@ -8,7 +8,9 @@ import { dialect as mssql } from "./mssql";
 import { dialect as oracle } from "./oracle";
 
 export const getDatabaseResources = ({ db }: ts.IDatabaseBootstrap) => {
-  const migrationTable: string = db.client.config.migrations.tableName || "";
+  // `migrations` is optional in knex configs; treat a missing key like an
+  // empty tableName (the previous behavior when it was present but unset)
+  const migrationTable: string = db.client.config.migrations?.tableName || "";
 
   const loadDialectConfig = (fn) => ({
     ...fn({ migrationTable }),

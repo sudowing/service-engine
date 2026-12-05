@@ -69,9 +69,15 @@ export const MULTILINESTRING = "multilinestring";
 export const MULTIPOLYGON = "multipolygon";
 export const GEOMETRYCOLLECTION = "geometrycollection";
 
-export const PIPE_SEPERATOR = "|seperator";
+export const SEPARATOR = "separator";
+export const PIPE_SEPARATOR = "|separator";
+/** @deprecated misspelled context key, still accepted on input; use SEPARATOR */
 export const SEPERATOR = "seperator";
-// values are weither they support multiple values seperated by commas
+/** @deprecated misspelled context key, still accepted on input; use PIPE_SEPARATOR */
+export const PIPE_SEPERATOR = "|seperator";
+// legacy (misspelled) context keys -> canonical key. accepted on every interface
+export const CONTEXT_KEY_ALIASES = { [SEPERATOR]: SEPARATOR };
+// values are weither they support multiple values separated by commas
 export const SUPPORTED_OPERATIONS = {
   [EQUAL]: false,
   gt: false,
@@ -116,6 +122,11 @@ export const SYMBOLS_GEO_PATH = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_PATH];
 export const SYMBOLS_GEO_POLYGON = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_POLYGON];
 export const SYMBOLS_GEO_CIRCLE = [SYMBOL_GEOQUERY, SYMBOL_GEOQUERY_CIRCLE];
 
+/**
+ * @deprecated soft delete was never implemented beyond a hard-coded `active`
+ * column and was removed in 2.0 (bug O15). Nothing sets or reads this flag;
+ * kept for deep-import compatibility, to be removed in 3.0.
+ */
 export const SYMBOL_SOFT_DELETE = Symbol("soft_delete");
 export const SYMBOL_UNIQUE_KEY_COMPONENT = Symbol(
   "symbol_unique_key_component"
@@ -130,7 +141,7 @@ export const REQUIRED_FLAG = { presence: "required" };
 
 export const SEARCH_QUERY_CONTEXT = {
   fields: undefined,
-  seperator: COMMA, // used
+  separator: COMMA, // used
   notWhere: undefined,
   statementContext: "and",
   orderBy: undefined,
@@ -140,21 +151,21 @@ export const SEARCH_QUERY_CONTEXT = {
 };
 
 export const SEARCH_SUBQUERY_CONTEXT = {
-  seperator: COMMA, // used
+  separator: COMMA, // used
   notWhere: undefined,
   statementContext: "and",
 };
 
 export const SEARCH_QUERY_CONTEXT_DESCRIPTION = {
   fields: "record fields to return in results",
-  seperator:
-    "character to be used as seperator in context & operations values. default is pipe `|`",
+  separator:
+    "character used to separate multiple values in context & operation values. default is comma `,`",
   notWhere:
     "SQL query context. Apply query components to where OR get the inverse. Default is false.",
   statementContext:
     "SQL query context. Apply query components all together (and each) OR select any matching (OR).",
   orderBy:
-    "seperated list of orderBy fields + direction (field desc || field asc). acs is default.",
+    "comma separated list of orderBy fields + direction (field desc || field asc). acs is default.",
   distinct: "return distinct records from result set",
   page: "pagination page",
   limit: "pagination limit",
@@ -164,7 +175,16 @@ export const SEARCH_QUERY_CONTEXT_DESCRIPTION = {
 };
 
 export const SRID = 4326;
+/**
+ * @deprecated 10x the meters in a degree; produced radius searches ~1/10 of
+ * the requested distance (bug O1). Radius search now measures meters with
+ * PostGIS geography; kept only for deep-import compatibility.
+ */
 export const DD_BASE = 1113200;
+// bounds used to size the index-friendly bounding box around a radius search
+export const METERS_PER_DEGREE_LATITUDE_MIN = 110574;
+export const METERS_PER_DEGREE_LONGITUDE_EQUATOR = 111320;
+export const SRID_WGS84 = 4326;
 
 export const BASIC_QUERY_OPERATIONS = new Map();
 BASIC_QUERY_OPERATIONS.set("gt", ">");
@@ -190,8 +210,17 @@ export const SERVICE = "service";
 export const HEADER_REQUEST_ID = "x-request-id";
 export const HEADER_GET_SQL = "x-get-sql";
 export const HEADER_SQL = "x-sql";
+export const HEADER_SQL_ENCODING = "x-sql-encoding";
 export const HEADER_GET_COUNT = "x-get-count";
 export const HEADER_COUNT = "x-count";
+export const HEADER_SERVED_BY = "x-served-by";
+
+// readiness (`/readyz`, grpc.health.v1)
+export const DEFAULT_READINESS = {
+  timeoutMs: 2000, // no answer within this: not ready
+  warnAfterMs: 500, // slower than this: degraded
+  cacheMs: 1000, // probes within this window share one database check
+};
 
 export const REGEX_CHAR = /(character|varchar|nchar|varying)\((?<len>\d+)\)/;
 export const REGEX_NON_DIGIT = /\D/g;
@@ -212,7 +241,9 @@ export const SERVICE_RESOURCE_NOT_FOUND_BODY = {
   ],
 };
 
-export const COMPLEX_RESOLVER_SEPERATOR = "_subquery_";
+export const COMPLEX_RESOLVER_SEPARATOR = "_subquery_";
+/** @deprecated misspelled name; use COMPLEX_RESOLVER_SEPARATOR */
+export const COMPLEX_RESOLVER_SEPERATOR = COMPLEX_RESOLVER_SEPARATOR;
 
 export const NON_RETURNING_SUCCESS_RESPONSE = { success: true };
 export const NON_RETURNING_FAILURE_RESPONSE = { success: false };
@@ -226,6 +257,14 @@ export const BAD_CONFIG_COMPLEX_RESOURCE =
   "one of the resources provided for a complexResource does not exist. Make sure both are reflected in the DB as tables, views or materialized views. They must exist at boot so this system can auto generate the appropriate JOI validators -- which drive all of the REST & GraphQL interfaces (and auto documentation)";
 
 export const BAD_GRPC_BIND = "gRPC Service not bound to ports";
+export const INVALID_GRAPHQL_SCHEMA =
+  "the GraphQL schema generated from the database could not be parsed. The generated SDL and the parse error are in the fatal log entry.";
+
+export const REFUSED_UNKEYED_WRITE =
+  "refusing to build an update/delete without key conditions: it would apply to every row";
+
+export const SOFT_DELETE_REMOVED =
+  "ENABLE_HARD_DELETE=false (soft delete) was removed in 2.0: DELETE always removes records. To keep records, remove delete permission for the resource (resourcePermissions: permit().create().read().update()) and flag records with an update instead (e.g. PUT { active: false }). Unset ENABLE_HARD_DELETE to start.";
 
 export const PERMIT_CREATE = 1;
 export const PERMIT_READ = 2;

@@ -1,18 +1,33 @@
 {
   "compilerOptions": {
-      "noUnusedLocals": true,
-      "noImplicitAny": false,
-      "declaration": true,
-      "declarationMap": false,
-      "baseUrl": "./lib",
-      "rootDir": "src",
-      "outDir": "lib",
-      "skipLibCheck": true,
-      "lib": ["es2018", "es2019", "es2020"],
-      "sourceMap": true
+    "target": "es2023",
+    "lib": [
+      "es2023"
+    ],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": [
+      "node",
+      "mocha"
+    ],
+    "rootDir": "src",
+    "outDir": "lib",
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "noUnusedLocals": true,
+    "resolveJsonModule": true
   },
   "include": [
-      "src/**/*"
+    "src/**/*"
   ],
-  "exclude": ["lib", "tests", "scripts"]
+  "exclude": [
+    "lib",
+    "node_modules"
+  ]
 }

@@ -4,7 +4,19 @@ import * as cnst from ".././const";
 // defintions based on sqlite 3 datatypes
 // https://www.sqlite.org/datatype3.html
 
-export const joiBase = (type: string) => {
+/**
+ * @description SQLite reports no declared type for an expression column in a
+ * view (`count(id) as n`). Validated as a string, a filter compared
+ * `n >= '2'`, which SQLite orders as integer < text: never true (P29). In
+ * views (read-only on SQLite) such values are converted to numbers when they
+ * are canonical numbers ("2", "-1", "2.5"); anything else ("007", "abc")
+ * stays a string. The type stays `string`, as published.
+ */
+const viewExpressionValue = Joi.string().custom((value) =>
+  value.trim() !== "" && String(Number(value)) === value ? Number(value) : value
+);
+
+export const joiBase = (type: string, resourceType?: string) => {
   switch (type) {
     case "int":
     case "integer":
@@ -25,21 +37,26 @@ export const joiBase = (type: string) => {
     case "text":
     case "clob":
       return Joi.string();
-    case "blob":
     case "":
+      return resourceType === "view" ? viewExpressionValue : Joi.string();
+    case "blob":
       return Joi.string();
     case "real":
     case "double":
     case "double precision":
     case "float":
       return Joi.number();
+    case "boolean":
+      // SQLite stores booleans as 0/1. The published contract is boolean;
+      // 1/0/"1"/"0" are accepted as unpublished alternatives. Anything else
+      // (e.g. 2) is rejected instead of being stored in a boolean column.
+      return Joi.boolean().truthy(1, "1").falsy(0, "0");
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return Joi.number();
-    default:
+    default: {
       const match = type.match(cnst.REGEX_CHAR);
       if (match) {
         return Joi.string().max(Number(match.groups.len));
@@ -49,6 +66,7 @@ export const joiBase = (type: string) => {
       }
 
       return Joi.string();
+    }
   }
 };
 
@@ -81,9 +99,10 @@ export const toSchemaScalar = (type: string) => {
     case "double precision":
     case "float":
       return "Float";
+    case "boolean":
+      return "Boolean";
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return "Float";
@@ -130,9 +149,12 @@ export const toProtoScalar = (type: string) => {
     case "double precision":
     case "float":
       return "uint32";
+    case "boolean":
+      // same varint wire encoding as the previous uint32: clients built from
+      // the old .proto keep sending/reading 1/0
+      return "bool";
     case "numeric":
     // decimal(n1, n2) -- check for starts with
-    case "boolean":
     case "date":
     case "datetime":
       return "uint32";

@@ -28,3 +28,6 @@ lib
 .DS_Store
 
 *.tsbuildinfo
+
+# compiled tests for coverage runs
+.test-build

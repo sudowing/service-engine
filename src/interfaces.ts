@@ -1,7 +1,7 @@
 import * as bunyan from "bunyan";
 import * as Joi from "joi";
-import * as knex from "knex";
-import * as knexPostgis from "knex-postgis";
+import type { Knex } from "knex";
+import type KnexPostgis from "knex-postgis";
 
 export interface IParamsToQueryString {
   field: string;
@@ -32,10 +32,7 @@ export interface IValidatorInspectorReport {
     createRequired: boolean;
     createDisabled: boolean;
     typecast:
-      | ITypeCastString
-      | ITypeCastNumber
-      | ITypeCastBoolean
-      | IDefaultTypeCast;
+      ITypeCastString | ITypeCastNumber | ITypeCastBoolean | IDefaultTypeCast;
     validate: any;
   };
 }
@@ -67,6 +64,8 @@ interface ISearchQueryError {
 
 export interface ISearchQueryContext {
   fields?: string[];
+  separator?: string;
+  /** @deprecated misspelled; accepted on input and normalized to `separator` */
   seperator?: string;
   notWhere?: string;
   statementContext?: string;
@@ -90,15 +89,15 @@ export interface ISearchQueryResponse {
 }
 
 export interface IParamsGenerateOperations {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   validator: Joi.Schema;
   resource: string;
 }
 
 export interface IParamsQueryCore {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resource: string;
   context: ISearchQueryContext;
   schemaResource: ISchemaResource;
@@ -112,8 +111,7 @@ export interface IParamsToQueryWithSearch extends IParamsToQueryBase {
   searchQuery: any;
 }
 
-export interface IParamsToDeleteQueryWithSearch
-  extends IParamsToQueryWithSearch {
+export interface IParamsToDeleteQueryWithSearch extends IParamsToQueryWithSearch {
   hardDelete?: boolean;
 }
 
@@ -121,6 +119,8 @@ export interface IParamsToSearchQuery extends IParamsQueryCore {
   components: ISearchQueryComponent[];
   subqueryOptions?: ISubqueryOptions;
   geoFields?: IObjectGeoFields;
+  /** primary key columns; the default order where a dialect needs one */
+  keyFields?: string[];
 }
 
 export interface IParamsProcessBase {
@@ -128,6 +128,12 @@ export interface IParamsProcessBase {
   context?: any;
   requestId: string;
   apiType: string;
+  /**
+   * the caller asked for the SQL (REST `x-get-sql` or `/debug/`, GraphQL
+   * `sql`): render it once as `result.sqlString` and include it in the
+   * response log. Rendering costs CPU, so it is skipped otherwise.
+   */
+  includeSql?: boolean;
 }
 
 export interface IParamsProcessWithSearch extends IParamsProcessBase {
@@ -143,14 +149,14 @@ export interface IServiceResource {
 }
 
 export interface IServiceConfig {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resources: IServiceResource;
 }
 
 export interface IResourceQueryBase {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   resource: string;
 }
 
@@ -159,7 +165,7 @@ export interface IParamsControllerSpecs {
 }
 
 export interface IServiceOperationsResult {
-  sql: knex.QueryBuilder;
+  sql: Knex.QueryBuilder;
 }
 
 export type ICreateOperation = ({
@@ -244,8 +250,8 @@ export interface IClassResourceMap {
 }
 
 export interface IClassResourceConstructor {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   logger: bunyan;
   name: string;
   validator: Joi.Schema;
@@ -264,8 +270,8 @@ export type TAsyncResourceResponse = Promise<
 >;
 
 export interface IClassResource {
-  db: knex;
-  st: knexPostgis.KnexPostgis;
+  db: Knex;
+  st: KnexPostgis.KnexPostgis;
   logger: bunyan;
   name: string;
   validator: Joi.Schema;
@@ -299,11 +305,11 @@ export interface IClassResource {
 
 export interface ISubqueryOptions {
   subqueryContext?: boolean;
-  subquery?: knex.QueryBuilder;
+  subquery?: Knex.QueryBuilder;
   aggregationFn?: TKnexSubQuery;
 }
 
-export type TKnexSubQuery = (query: knex.QueryBuilder) => knex.QueryBuilder;
+export type TKnexSubQuery = (query: Knex.QueryBuilder) => Knex.QueryBuilder;
 
 export interface IComplexResourceConfig {
   topResourceName: string;
@@ -322,9 +328,11 @@ export interface IResolveResource {
   errorType?: undefined;
   error?: undefined;
   result: {
-    sql: knex.QueryBuilder;
+    sql: Knex.QueryBuilder;
     context: ISearchQueryContext;
     query: any;
+    /** the SQL as text; present only when the caller asked for it */
+    sqlString?: string;
   };
 }
 
@@ -349,7 +357,7 @@ export type TResponseGenericDelete = (
 ) => TAsyncResourceResponse;
 
 export interface IDatabaseBootstrap {
-  db: knex;
+  db: Knex;
 }
 
 export interface IDatabaseBootstrapRaw extends IDatabaseBootstrap {
@@ -414,4 +422,45 @@ export interface IServicePermission {
 export interface IConfigServicePermission {
   systemPermissions: number;
   resourcePermissions: IObjectStringByNumber;
+}
+
+export interface IReadinessOptions {
+  /** no database answer within this many ms: not ready (default 2000) */
+  timeoutMs?: number;
+  /** a database answer slower than this many ms: degraded (default 500) */
+  warnAfterMs?: number;
+  /** probes within this many ms share one database check (default 1000) */
+  cacheMs?: number;
+}
+
+export type TReadinessStatus = "ready" | "degraded" | "not_ready";
+
+export interface IReadinessReport {
+  status: TReadinessStatus;
+  hostname: string;
+  serviceVersion: string;
+  timestamp: number;
+  uptimeMs: number;
+  checks: {
+    database: {
+      status: "up" | "slow" | "down" | "unknown";
+      latencyMs: number;
+      dialect: string;
+      warnAfterMs?: number;
+      error?: { code: string; message: string; driverCode?: string };
+    };
+    pool?: {
+      status: "up" | "saturated";
+      used: number;
+      free: number;
+      pending: number;
+      max: number;
+    };
+    grpc?: { status: "up" | "down"; port: number | string };
+  };
+}
+
+export interface IGrpcState {
+  port: number | string;
+  serving: boolean;
 }

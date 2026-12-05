@@ -1,13 +1,12 @@
 import gql from "graphql-tag";
 
-import * as fs from "fs";
-
-import { COMPLEX_RESOLVER_SEPERATOR, NEW_LINE } from "../const";
+import { COMPLEX_RESOLVER_SEPARATOR, NEW_LINE } from "../const";
 import { IClassResource } from "../interfaces";
 import {
-  getFirstIfSeperated,
+  getFirstIfSeparated,
   transformNameforResolver,
-  permitted,
+  publicationPolicy,
+  subqueryInputResources,
 } from "../utils";
 
 export const gqlTypes = ({
@@ -23,16 +22,13 @@ export const gqlTypes = ({
     mutation: [],
   };
 
+  const policy = publicationPolicy(permissions, dbResources);
+  const inputsOnly = subqueryInputResources(policy, Object.keys(dbResources));
   for (const name of Object.keys(dbResources)) {
-    const allow = permitted(permissions);
-    const permit = {
-      create: allow(name, "create"),
-      read: allow(name, "read"),
-      update: allow(name, "update"),
-      delete: allow(name, "delete"),
-      any: true,
-    };
-    permit.any = permit.create || permit.read || permit.update || permit.delete;
+    const permit = policy(name);
+    // a resource is published only as far as its permissions allow
+    if (!permit.any && !inputsOnly.has(name)) continue;
+    const before = new Set(Object.keys(schema));
 
     const report = (resources[name] as IClassResource).report;
     const hasGeoQueryType =
@@ -97,8 +93,8 @@ export const gqlTypes = ({
       }
     }
 
-    const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPERATOR)
-      ? ResourceName.split(COMPLEX_RESOLVER_SEPERATOR)[1]
+    const subResourceName = ResourceName.includes(COMPLEX_RESOLVER_SEPARATOR)
+      ? ResourceName.split(COMPLEX_RESOLVER_SEPARATOR)[1]
       : undefined;
     if (subResourceName) {
       schema[`input in_subquery_${subResourceName}`] = [
@@ -154,7 +150,7 @@ export const gqlTypes = ({
         ): resSearch${ResourceName}
     `;
 
-    if (permit.read) {
+    if (permit.search) {
       schema.query.push(subResourceName ? complexQuery : simpleQuery);
     }
 
@@ -201,7 +197,7 @@ export const gqlTypes = ({
       `;
     }
 
-    if (permit.read) {
+    if (permit.search) {
       schema[`type resSearch${ResourceName}`] = `
           sql: String
           debug: JSONB
@@ -251,6 +247,15 @@ export const gqlTypes = ({
       delete schema[`type resUpdate${ResourceName}`];
       delete schema[`type resDelete${ResourceName}`];
     }
+
+    if (!permit.any) {
+      // only the input a published complex resource's subquery argument uses
+      for (const key of Object.keys(schema)) {
+        if (!before.has(key) && key !== `input in${ResourceName}`) {
+          delete schema[key];
+        }
+      }
+    }
   }
   return schema;
 };
@@ -267,7 +272,7 @@ export const gqlSchema = async ({
   Resources.forEach(([name, Resource]: [string, IClassResource]) => {
     if (Resource.hasSubquery) {
       // append a record to `dbResources`
-      dbResources[name] = dbResources[getFirstIfSeperated(name)];
+      dbResources[name] = dbResources[getFirstIfSeparated(name)];
     }
   });
 
@@ -309,15 +314,11 @@ export const gqlSchema = async ({
         type serviceAppDataBaseInfo {
           dialect: String
           version: String
+          pageLimit: Float
         }
 
         type NonReturningSuccessResponseData {
           success: Boolean
-        }
-
-        type serviceAppDataBaseInfo {
-          dialect: String
-          version: String
         }
 
         type NonReturningSuccessResponse {
@@ -357,7 +358,8 @@ export const gqlSchema = async ({
         }
 
         input inputContext {
-          seperator: String
+          separator: String
+          seperator: String @deprecated(reason: "misspelled; use separator")
           notWhere: Boolean
           statementContext: String
           orderBy: String
@@ -397,21 +399,25 @@ export const gqlSchema = async ({
         }
     `;
 
-  let typeDefs = null;
+  // the complete SDL: published at GET /schema and used to build the schema
+  // (1.x published it without the Mutation type: O28)
+  const sdl = mutation.length
+    ? [typeDefsString, NEW_LINE, mutationSchema].join(NEW_LINE)
+    : typeDefsString;
+
+  // a parse failure carries the SDL for the caller to log (setup turns it
+  // into a StartupError). It used to write two debug files into the working
+  // directory, which on a read-only filesystem failed and replaced the parse
+  // error with EROFS / EACCES (P26)
+  let typeDefs;
   try {
-    typeDefs = gql(
-      mutation.length
-        ? [typeDefsString, NEW_LINE, mutationSchema].join(NEW_LINE)
-        : typeDefsString
-    );
+    typeDefs = gql(sdl);
   } catch (err) {
-    fs.writeFileSync("schema.error.typeDefsString.txt", typeDefsString);
-    fs.writeFileSync("schema.error.json", JSON.stringify({ err }));
-    throw err;
+    throw Object.assign(err, { code: "INVALID_GRAPHQL_SCHEMA", sdl });
   }
 
   return {
-    typeDefsString,
+    typeDefsString: sdl,
     typeDefs,
   };
 };
